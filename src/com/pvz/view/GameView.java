@@ -53,13 +53,21 @@ public class GameView {
 
     // 5x9 checkerboard grass bounds as fractions of WINDOW_WIDTH / WINDOW_HEIGHT.
     // Press F2 in-game to show the red grid, align with Arrow/WASD keys, then copy the printed ratios here.
-private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
+    private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
     private static final double DEFAULT_GRASS_Y_RATIO = 0.2490;
     private static final double DEFAULT_GRASS_W_RATIO = 0.8710;
     private static final double DEFAULT_GRASS_H_RATIO = 0.6650;
 
     private static final double SUN_COUNTER_CENTER_X = 55.0;
     private static final double SUN_COUNTER_CENTER_Y = 49.0;
+
+    // PvZ Wave Progress Meter dimensions
+    private static final double WAVE_BAR_W = 246.0;
+    private static final double WAVE_BAR_H = 26.0;
+    private static final double WAVE_TRACK_LEFT = 10.0;
+    private static final double WAVE_TRACK_RIGHT = WAVE_BAR_W - 10.0;
+    private static final double WAVE_TRACK_W = WAVE_TRACK_RIGHT - WAVE_TRACK_LEFT;
+    private static final double WAVE_HEAD_SIZE = 36.0;
 
     private final MainApp app;
     private final User currentUser;
@@ -88,8 +96,8 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
     private GridPane gridPane;
     private Label debugReadoutLabel;
     private Label sunLabel;
-    private ProgressBar waveProgressBar;
-    private Label waveTextLabel;
+    private Rectangle waveFillRect;
+    private Node waveHeadNode;
     private ToggleButton shovelButton;
     private Label bannerLabel;
 
@@ -454,26 +462,163 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
         menuButton.setLayoutX(GameConstants.WINDOW_WIDTH - 154);
         menuButton.setLayoutY(8);
 
-        // 3. Floating Bottom-Right Wave Progress Meter
-        HBox waveBox = new HBox(8);
-        waveBox.setAlignment(Pos.CENTER_RIGHT);
-        waveBox.setPadding(new Insets(5, 12, 5, 12));
-        waveBox.setLayoutX(GameConstants.WINDOW_WIDTH - 330);
-        waveBox.setLayoutY(GameConstants.WINDOW_HEIGHT - 56);
-        waveBox.setStyle("-fx-background-color: rgba(28, 25, 23, 0.80); -fx-background-radius: 10;"
-                + "-fx-border-color: #78350f; -fx-border-width: 2; -fx-border-radius: 10;");
+        // 3. Floating Bottom-Right PvZ Wave Progress Meter (Green line + Zombie head upfront)
+        Pane waveMeter = buildPvzWaveMeter();
+        waveMeter.setLayoutX(GameConstants.WINDOW_WIDTH - WAVE_BAR_W - 24);
+        waveMeter.setLayoutY(GameConstants.WINDOW_HEIGHT - WAVE_BAR_H - 16);
 
-        waveTextLabel = new Label("WAVE 1/3");
-        waveTextLabel.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #fef3c7;");
-
-        waveProgressBar = new ProgressBar(0);
-        waveProgressBar.setPrefWidth(135);
-        waveProgressBar.setStyle("-fx-accent: #84cc16;");
-
-        waveBox.getChildren().addAll(waveTextLabel, waveProgressBar);
-
-        hudPane.getChildren().addAll(topLeftCluster, menuButton, waveBox);
+        hudPane.getChildren().addAll(topLeftCluster, menuButton, waveMeter);
         return hudPane;
+    }
+
+    private Pane buildPvzWaveMeter() {
+        Pane meterPane = new Pane();
+        meterPane.setPrefSize(WAVE_BAR_W, WAVE_BAR_H);
+        meterPane.setMouseTransparent(true);
+
+        // Dark recessed trough behind the green line
+        Rectangle trough = new Rectangle(4, 3, WAVE_BAR_W - 8, WAVE_BAR_H - 6);
+        trough.setArcWidth(14);
+        trough.setArcHeight(14);
+        trough.setFill(Color.rgb(22, 20, 14, 0.88));
+        trough.setStroke(Color.web("#4d4430"));
+        trough.setStrokeWidth(3.0);
+        trough.setEffect(new DropShadow(8, 0, 2, Color.rgb(0, 0, 0, 0.75)));
+
+        // Glossy PvZ lime-green / yellow-core progress line (grows from right to left)
+        waveFillRect = new Rectangle(0, WAVE_BAR_H - 10);
+        waveFillRect.setLayoutX(WAVE_TRACK_RIGHT);
+        waveFillRect.setLayoutY(5);
+        waveFillRect.setArcWidth(4);
+        waveFillRect.setArcHeight(4);
+        waveFillRect.setFill(new LinearGradient(
+                0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
+                new Stop(0.0, Color.web("#2ec928")),
+                new Stop(0.28, Color.web("#b8ff5c")),
+                new Stop(0.50, Color.web("#ffff99")),
+                new Stop(0.75, Color.web("#45e03e")),
+                new Stop(1.0, Color.web("#189c1e"))
+        ));
+
+        // Frame artwork with the red flag on the left
+        Node frameNode = buildWaveFrameOverlay();
+
+        // Zombie head sitting at the front (left) tip of the green line
+        waveHeadNode = buildWaveZombieHead();
+        waveHeadNode.setLayoutY((WAVE_BAR_H - WAVE_HEAD_SIZE) * 0.5);
+
+        meterPane.getChildren().addAll(trough, waveFillRect, frameNode, waveHeadNode);
+        updateWaveMeter(0.0);
+        return meterPane;
+    }
+
+    private Node buildWaveFrameOverlay() {
+        Image rawFrame = loadWaveAsset(
+                new String[]{"wave_frame", "progress_bar", "wave_bar"},
+                new String[]{"images/wave_frame.jpg", "images/wave_frame.png", "images/progress_bar.jpg", "images/progress_bar.png"}
+        );
+        if (rawFrame != null) {
+            Image cleanFrame = cropTransparentMargins(stripAllBlackPixels(rawFrame, 0.045));
+            ImageView frameView = new ImageView(cleanFrame);
+            frameView.setFitWidth(WAVE_BAR_W);
+            frameView.setFitHeight(WAVE_BAR_H);
+            frameView.setPreserveRatio(false);
+            frameView.setSmooth(true);
+            return frameView;
+        }
+
+        // Vector fallback matching the PvZ stone/olive border + left red flag
+        Pane fallback = new Pane();
+        fallback.setPrefSize(WAVE_BAR_W, WAVE_BAR_H);
+
+        Rectangle border = new Rectangle(1, 1, WAVE_BAR_W - 2, WAVE_BAR_H - 2);
+        border.setArcWidth(16);
+        border.setArcHeight(16);
+        border.setFill(Color.TRANSPARENT);
+        border.setStroke(Color.web("#6b6248"));
+        border.setStrokeWidth(3.5);
+
+        Rectangle pole = new Rectangle(11, 4, 2.5, WAVE_BAR_H - 7);
+        pole.setFill(Color.web("#a8a29e"));
+
+        Polygon flag = new Polygon(13.5, 5.0, 29.0, 6.5, 28.0, 16.0, 13.5, 14.5);
+        flag.setFill(Color.web("#dc2626"));
+        flag.setStroke(Color.web("#7f1d1d"));
+        flag.setStrokeWidth(1.0);
+
+        fallback.getChildren().addAll(border, pole, flag);
+        return fallback;
+    }
+
+    private Node buildWaveZombieHead() {
+        Image rawHead = loadWaveAsset(
+                new String[]{"wave_head", "zombie_head", "head"},
+                new String[]{"images/wave_head.jpg", "images/wave_head.png", "images/zombie_head.jpg", "images/zombie_head.png"}
+        );
+        if (rawHead != null) {
+            Image cleanHead = cropTransparentMargins(stripBlackBackground(rawHead));
+            ImageView headView = new ImageView(cleanHead);
+            headView.setFitWidth(WAVE_HEAD_SIZE);
+            headView.setFitHeight(WAVE_HEAD_SIZE);
+            headView.setPreserveRatio(true);
+            headView.setSmooth(true);
+            headView.setEffect(new DropShadow(5, 0, 2, Color.rgb(0, 0, 0, 0.85)));
+            return headView;
+        }
+
+        StackPane fallbackHead = new StackPane();
+        fallbackHead.setPrefSize(WAVE_HEAD_SIZE, WAVE_HEAD_SIZE);
+        Circle skull = new Circle(13, Color.web("#8fa389"));
+        skull.setStroke(Color.web("#1c241b"));
+        skull.setStrokeWidth(2.0);
+        fallbackHead.getChildren().add(skull);
+        return fallbackHead;
+    }
+
+    private Image loadWaveAsset(String[] assetKeys, String[] filePaths) {
+        for (String key : assetKeys) {
+            Image img = AssetManager.getImage(key);
+            if (img != null) return img;
+        }
+        for (String path : filePaths) {
+            File f = new File(path);
+            if (f.exists()) {
+                return new Image(f.toURI().toString());
+            }
+        }
+        return null;
+    }
+
+    private WritableImage stripAllBlackPixels(Image src, double threshold) {
+        int w = (int) src.getWidth();
+        int h = (int) src.getHeight();
+        PixelReader reader = src.getPixelReader();
+        WritableImage out = new WritableImage(w, h);
+        if (reader == null || w <= 0 || h <= 0) return out;
+
+        PixelWriter writer = out.getPixelWriter();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                Color c = reader.getColor(x, y);
+                if (c.getOpacity() < 0.1 || (c.getRed() < threshold && c.getGreen() < threshold && c.getBlue() < threshold)) {
+                    writer.setColor(x, y, Color.TRANSPARENT);
+                } else {
+                    writer.setColor(x, y, c);
+                }
+            }
+        }
+        return out;
+    }
+
+    private void updateWaveMeter(double progress) {
+        if (waveFillRect == null || waveHeadNode == null) return;
+        double clamped = Math.max(0.0, Math.min(1.0, progress));
+        double fillW = clamped * WAVE_TRACK_W;
+        double frontX = WAVE_TRACK_RIGHT - fillW;
+
+        waveFillRect.setWidth(fillW);
+        waveFillRect.setLayoutX(frontX);
+        waveHeadNode.setLayoutX(frontX - (WAVE_HEAD_SIZE * 0.5));
     }
 
     private Node buildStoneMenuButton() {
@@ -639,7 +784,7 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
         return img;
     }
 
-private void showGhostPreview(StackPane tile, PlantType type) {
+    private void showGhostPreview(StackPane tile, PlantType type) {
         tile.getChildren().clear();
         double tileH = currentGrassH / GameConstants.ROWS;
 
@@ -1349,9 +1494,7 @@ private void showGhostPreview(StackPane tile, PlantType type) {
         }
 
         sunLabel.setText(String.valueOf(board.getSunBalance()));
-        waveProgressBar.setProgress(wm.getProgress());
-        waveTextLabel.setText("WAVE " + wm.getCurrentWave() + "/" + wm.getTotalWaves()
-                + " (" + wm.getWaveSpawned() + "/" + wm.getWaveTotalZombies() + ")");
+        updateWaveMeter(wm.getProgress());
 
         for (Map.Entry<PlantType, SeedCardView> entry : seedCards.entrySet()) {
             PlantType type = entry.getKey();
