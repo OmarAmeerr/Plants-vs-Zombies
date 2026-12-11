@@ -11,6 +11,7 @@ import com.pvz.model.projectiles.Pea;
 import com.pvz.model.projectiles.Sun;
 import com.pvz.model.zombies.Zombie;
 import javafx.animation.*;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.effect.ColorAdjust;
@@ -28,27 +29,62 @@ import java.util.*;
 import java.util.function.Consumer;
 
 public class EntityRenderer {
+// Tile-relative baselines (0.0 = top of tile, 1.0 = bottom of tile)
+    public static final double PLANT_FOOT_Y_RATIO = 0.94;
+
+    private static final double ZOMBIE_FOOT_Y_RATIO = 1.00;
+    private static final double ZOMBIE_HEIGHT_SCALE = 1.80;
+    private static final double ZOMBIE_OFFSET_X_RATIO = 0.0;
+
+    private static final double MOWER_FOOT_Y_RATIO = 0.92;
+    private static final double MOWER_HEIGHT_SCALE = 0.80;
+
+    private static final double PEA_MOUTH_Y_RATIO = 0.30;
+    private static final double PEA_SIZE_SCALE = 0.30;
+
+    private static final double SUN_VIS_SIZE = 62.0;
+
+    public static double getPlantHeightScale(PlantType type) {
+        switch (type) {
+            case PEASHOOTER:  return 1.08;
+            case SUNFLOWER:   return 1.02;
+            case WALLNUT:     return 0.94;
+            case CHERRY_BOMB: return 1.12;
+            default:          return 1.00;
+        }
+    }
+
     private static class RenderNode {
         final Node root;
         final ImageView imageView;
         final int laneRow;
-        final double visWidth;
-        final double visHeight;
-        final double offsetY;
+        final double widthScale;
+        final double heightScale;
+        final boolean anchorBottom;
+        final double anchorYRatio;
+        final double offsetXRatio;
+        double visWidth;
+        double visHeight;
         String spriteKey;
         double lastHealth;
         double lastX;
         boolean mowerSoundPlayed;
 
         RenderNode(Node root, ImageView imageView, int laneRow,
-                   double visWidth, double visHeight, double offsetY,
+                   double visWidth, double visHeight,
+                   double widthScale, double heightScale,
+                   boolean anchorBottom, double anchorYRatio, double offsetXRatio,
                    String spriteKey, double initialHealth, double initialX) {
             this.root = root;
             this.imageView = imageView;
             this.laneRow = laneRow;
             this.visWidth = visWidth;
             this.visHeight = visHeight;
-            this.offsetY = offsetY;
+            this.widthScale = widthScale;
+            this.heightScale = heightScale;
+            this.anchorBottom = anchorBottom;
+            this.anchorYRatio = anchorYRatio;
+            this.offsetXRatio = offsetXRatio;
             this.spriteKey = spriteKey;
             this.lastHealth = initialHealth;
             this.lastX = initialX;
@@ -58,10 +94,10 @@ public class EntityRenderer {
     private final Pane[] laneLayers = new Pane[GameConstants.ROWS];
     private final Pane fxLayer;
     private final Pane sunLayer;
-    private final double grassX;
-    private final double grassY;
-    private final double grassW;
-    private final double grassH;
+    private double grassX;
+    private double grassY;
+    private double grassW;
+    private double grassH;
     private final double sunTargetX;
     private final double sunTargetY;
     private final Consumer<Sun> onSunClicked;
@@ -69,8 +105,6 @@ public class EntityRenderer {
     private final Map<MainElement, RenderNode> entityNodes = new IdentityHashMap<>();
     private final Map<Sun, Node> sunNodes = new IdentityHashMap<>();
     private final Set<Plant> shoveledPlants = Collections.newSetFromMap(new IdentityHashMap<>());
-
-    private static final double SUN_VIS_SIZE = 60.0;
 
     public EntityRenderer(Pane entityLayer, Pane sunLayer,
                           double grassX, double grassY, double grassW, double grassH,
@@ -94,6 +128,23 @@ public class EntityRenderer {
         fxLayer = new Pane();
         fxLayer.setMouseTransparent(true);
         entityLayer.getChildren().add(fxLayer);
+    }
+
+public void updateLawnBounds(double grassX, double grassY, double grassW, double grassH) {
+        this.grassX = grassX;
+        this.grassY = grassY;
+        this.grassW = grassW;
+        this.grassH = grassH;
+
+        double tileH = getTileH();
+        for (RenderNode rn : entityNodes.values()) {
+            rn.visHeight = tileH * rn.heightScale;
+            rn.visWidth = rn.visHeight;
+            if (rn.imageView != null) {
+                rn.imageView.setFitWidth(0);
+                rn.imageView.setFitHeight(rn.visHeight);
+            }
+        }
     }
 
     public void markShoveled(Plant plant) {
@@ -154,11 +205,14 @@ public class EntityRenderer {
                 RenderNode rn = entry.getValue();
                 laneLayers[rn.laneRow].getChildren().remove(rn.root);
 
+                double tileH = getTileH();
+                double rowTopY = grassY + rn.laneRow * tileH;
+
                 if (el instanceof Plant) {
                     Plant plant = (Plant) el;
                     if (plant.getType() == PlantType.CHERRY_BOMB) {
                         if (!shoveledPlants.remove(plant)) {
-                            spawnBoomEffect(toScreenX(plant), toScreenY(plant));
+                            spawnBoomEffect(toScreenX(plant), rowTopY + tileH * 0.50);
                             SoundManager.playSfx("cherrybomb");
                         }
                     } else {
@@ -167,7 +221,8 @@ public class EntityRenderer {
                 } else if (el instanceof Zombie) {
                     Zombie zombie = (Zombie) el;
                     if (zombie.getX() > -40) {
-                        spawnZombieDeathEffect(toScreenX(zombie), toScreenY(zombie) + rn.offsetY, rn.visWidth, rn.visHeight);
+                        double footY = rowTopY + rn.anchorYRatio * tileH;
+                        spawnZombieDeathEffect(toScreenX(zombie), footY, rn.visWidth, rn.visHeight);
                     }
                 }
                 return true;
@@ -241,7 +296,6 @@ public class EntityRenderer {
             SoundManager.playSfxThrottled("groan", 3500);
             return createEntityNode(z);
         });
-        positionNode(zombie, rn);
 
         boolean eating = isZombieEating(zombie, rn.laneRow, grid);
         boolean armorBroken = (zombie.getMaxHealth() > 150 && zombie.getHealth() <= 100);
@@ -254,12 +308,17 @@ public class EntityRenderer {
             swapSpriteIfChanged(rn, baseKey);
         }
 
+        // Position after any sprite swap so actual bounds reflect the active GIF
+        positionNode(zombie, rn);
+
         if (zombie.getHealth() < rn.lastHealth) {
             double dmg = rn.lastHealth - zombie.getHealth();
             flashHit(rn.root);
             if (dmg <= 40) {
                 SoundManager.playSfxThrottled("splat", 70);
-                spawnPeaSplatEffect(toScreenX(zombie) - 10, toScreenY(zombie) - 12);
+                double tileH = getTileH();
+                double splatY = grassY + rn.laneRow * tileH + tileH * PEA_MOUTH_Y_RATIO;
+                spawnPeaSplatEffect(toScreenX(zombie) - getTileW() * 0.10, splatY);
             }
             rn.lastHealth = zombie.getHealth();
         }
@@ -286,9 +345,33 @@ public class EntityRenderer {
         return Math.max(0, Math.min(GameConstants.ROWS - 1, r));
     }
 
+    private double getTileW() {
+        return grassW / GameConstants.COLS;
+    }
+
+    private double getTileH() {
+        return grassH / GameConstants.ROWS;
+    }
+
     private void positionNode(MainElement element, RenderNode rn) {
-        rn.root.setLayoutX(toScreenX(element) - rn.visWidth / 2.0);
-        rn.root.setLayoutY(toScreenY(element) - rn.visHeight / 2.0 + rn.offsetY);
+        double tileW = getTileW();
+        double tileH = getTileH();
+
+        Bounds bounds = rn.root.getLayoutBounds();
+        double actualW = (bounds.getWidth() > 0) ? bounds.getWidth() : rn.visWidth;
+        double actualH = (bounds.getHeight() > 0) ? bounds.getHeight() : rn.visHeight;
+
+        double anchorX = toScreenX(element) + rn.offsetXRatio * tileW;
+        double rowTopY = grassY + rn.laneRow * tileH;
+
+        rn.root.setLayoutX(anchorX - actualW / 2.0);
+        if (rn.anchorBottom) {
+            double footY = rowTopY + rn.anchorYRatio * tileH;
+            rn.root.setLayoutY(footY - actualH);
+        } else {
+            double centerY = rowTopY + rn.anchorYRatio * tileH;
+            rn.root.setLayoutY(centerY - actualH / 2.0);
+        }
     }
 
     private double toScreenX(MainElement el) {
@@ -313,24 +396,25 @@ public class EntityRenderer {
         } else if (element instanceof LawnMower) {
             rn = buildMowerNode((LawnMower) element, row);
         } else {
-            rn = new RenderNode(new Rectangle(30, 30, Color.MAGENTA), null, row, 30, 30, 0, "", 0, element.getX());
+            rn = new RenderNode(new Rectangle(30, 30, Color.MAGENTA), null, row,
+                    30, 30, 0.3, 0.3, false, 0.5, 0.0, "", 0, element.getX());
         }
         laneLayers[rn.laneRow].getChildren().add(rn.root);
         return rn;
     }
 
-    private RenderNode buildPlantNode(Plant plant, int row) {
-        double visW = 70.0;
-        double visH = 78.0;
+private RenderNode buildPlantNode(Plant plant, int row) {
+        double hScale = getPlantHeightScale(plant.getType());
+        double visH = getTileH() * hScale;
         String key = plant.getType().name().toLowerCase();
-        ImageView iv = trySprite(key, visW, visH);
+        ImageView iv = trySprite(key, visH);
 
         Node root;
         if (iv != null) {
             root = iv;
         } else {
             StackPane fallback = new StackPane();
-            Circle body = new Circle(25);
+            Circle body = new Circle(visH * 0.35);
             body.setStroke(Color.rgb(20, 40, 20));
             body.setStrokeWidth(2);
             String tag;
@@ -362,14 +446,14 @@ public class EntityRenderer {
             root = fallback;
         }
 
-        return new RenderNode(root, iv, row, visW, visH, -4.0, key, plant.getHealth(), plant.getX());
+        return new RenderNode(root, iv, row, visH, visH, hScale, hScale,
+                true, PLANT_FOOT_Y_RATIO, 0.0, key, plant.getHealth(), plant.getX());
     }
 
     private RenderNode buildZombieNode(Zombie zombie, int row) {
-        double visW = 152.0;
-        double visH = 142.0;
+        double visH = getTileH() * ZOMBIE_HEIGHT_SCALE;
         String key = "zombie_" + zombie.getType().name().toLowerCase();
-        ImageView iv = trySprite(key, visW, visH);
+        ImageView iv = trySprite(key, visH);
 
         Node root;
         if (iv != null) {
@@ -393,31 +477,31 @@ public class EntityRenderer {
             root = fallback;
         }
 
-        return new RenderNode(root, iv, row, visW, visH, -22.0, key, zombie.getHealth(), zombie.getX());
+        return new RenderNode(root, iv, row, visH, visH, ZOMBIE_HEIGHT_SCALE, ZOMBIE_HEIGHT_SCALE,
+                true, ZOMBIE_FOOT_Y_RATIO, ZOMBIE_OFFSET_X_RATIO, key, zombie.getHealth(), zombie.getX());
     }
 
     private RenderNode buildPeaNode(Pea pea, int row) {
-        double visW = 24.0;
-        double visH = 24.0;
-        ImageView iv = trySprite("pea", visW, visH);
+        double visSize = getTileH() * PEA_SIZE_SCALE;
+        ImageView iv = trySprite("pea", visSize);
         Node root = iv;
         if (root == null) {
-            Circle c = new Circle(visW / 2.0, Color.CHARTREUSE);
+            Circle c = new Circle(visSize / 2.0, Color.CHARTREUSE);
             c.setStroke(Color.DARKGREEN);
             c.setStrokeWidth(2);
             root = c;
         }
-        return new RenderNode(root, iv, row, visW, visH, -6.0, "pea", 0, pea.getX());
+        return new RenderNode(root, iv, row, visSize, visSize, PEA_SIZE_SCALE, PEA_SIZE_SCALE,
+                false, PEA_MOUTH_Y_RATIO, 0.0, "pea", 0, pea.getX());
     }
 
     private RenderNode buildMowerNode(LawnMower mower, int row) {
-        double visW = 68.0;
-        double visH = 58.0;
-        ImageView iv = trySprite("lawnmower", visW, visH);
+        double visH = getTileH() * MOWER_HEIGHT_SCALE;
+        ImageView iv = trySprite("lawnmower", visH);
         Node root = iv;
         if (root == null) {
             StackPane sp = new StackPane();
-            Rectangle body = new Rectangle(visW - 6, visH - 12, Color.FIREBRICK);
+            Rectangle body = new Rectangle(visH * 1.1, visH * 0.78, Color.FIREBRICK);
             body.setArcWidth(10);
             body.setArcHeight(10);
             body.setStroke(Color.BLACK);
@@ -427,7 +511,8 @@ public class EntityRenderer {
             sp.getChildren().addAll(body, lbl);
             root = sp;
         }
-        return new RenderNode(root, iv, row, visW, visH, 4.0, "lawnmower", 0, mower.getX());
+        return new RenderNode(root, iv, row, visH, visH, MOWER_HEIGHT_SCALE, MOWER_HEIGHT_SCALE,
+                true, MOWER_FOOT_Y_RATIO, 0.0, "lawnmower", 0, mower.getX());
     }
 
     private Node createSunNode(Sun sun) {
@@ -517,15 +602,16 @@ public class EntityRenderer {
     }
 
     private void spawnBoomEffect(double x, double y) {
-        Node fx = trySprite("boom", 210, 210);
+        double size = getTileH() * 2.1;
+        Node fx = trySprite("boom", size, size);
         if (fx == null) {
-            Circle blast = new Circle(95, Color.rgb(239, 68, 68, 0.72));
+            Circle blast = new Circle(size * 0.45, Color.rgb(239, 68, 68, 0.72));
             blast.setStroke(Color.GOLD);
             blast.setStrokeWidth(6);
             fx = blast;
         }
-        fx.setLayoutX(x - 105);
-        fx.setLayoutY(y - 105);
+        fx.setLayoutX(x - size / 2.0);
+        fx.setLayoutY(y - size / 2.0);
         fxLayer.getChildren().add(fx);
 
         FadeTransition fade = new FadeTransition(Duration.millis(650), fx);
@@ -536,12 +622,16 @@ public class EntityRenderer {
         fade.play();
     }
 
-    private void spawnZombieDeathEffect(double x, double y, double w, double h) {
+    private void spawnZombieDeathEffect(double centerX, double footY, double w, double h) {
         ImageView dieSprite = trySprite("zombie_die", w, h);
         if (dieSprite == null) return;
 
-        dieSprite.setLayoutX(x - w / 2.0);
-        dieSprite.setLayoutY(y - h / 2.0);
+        Bounds b = dieSprite.getLayoutBounds();
+        double actualW = (b.getWidth() > 0) ? b.getWidth() : w;
+        double actualH = (b.getHeight() > 0) ? b.getHeight() : h;
+
+        dieSprite.setLayoutX(centerX - actualW / 2.0);
+        dieSprite.setLayoutY(footY - actualH);
         fxLayer.getChildren().add(dieSprite);
 
         FadeTransition fade = new FadeTransition(Duration.millis(800), dieSprite);
@@ -551,6 +641,16 @@ public class EntityRenderer {
         fade.play();
     }
 
+    
+    private ImageView trySprite(String key, double fitHeight) {
+        Image img = AssetManager.getImage(key);
+        if (img == null) return null;
+        ImageView iv = new ImageView(img);
+        iv.setFitHeight(fitHeight);
+        iv.setPreserveRatio(true);
+        return iv;
+    }
+    
     private ImageView trySprite(String key, double w, double h) {
         Image img = AssetManager.getImage(key);
         if (img == null) return null;
