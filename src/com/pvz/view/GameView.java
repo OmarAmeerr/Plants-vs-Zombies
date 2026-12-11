@@ -69,6 +69,7 @@ public class GameView {
     private PlantType selectedPlant = null;
     private boolean shovelMode = false;
     private boolean paused = false;
+    private boolean firstZombieAnnounced = false;
 
     private StackPane root;
     private Label sunLabel;
@@ -82,8 +83,8 @@ public class GameView {
     private Label endStatusBanner;
     private Label pedestalLabel;
     private Runnable pedestalAction;
-    private double musicLevel = 0.75;
-    private double sfxLevel = SoundManager.isMuted() ? 0.0 : 0.85;
+    private double musicLevel = SoundManager.getMusicVolume();
+    private double sfxLevel = SoundManager.isMuted() ? 0.0 : SoundManager.getSfxVolume();
     private boolean accel3DEnabled = true;
 
     private EntityRenderer renderer;
@@ -306,7 +307,7 @@ public class GameView {
 
         topLeftCluster.getChildren().addAll(seedBankTray, shovelButton);
 
-        // 2. Floating Top-Right PvZ Stone MENU Button (SFX button removed)
+        // 2. Floating Top-Right PvZ Stone MENU Button
         Node menuButton = buildStoneMenuButton();
         menuButton.setLayoutX(GameConstants.WINDOW_WIDTH - 154);
         menuButton.setLayoutY(8);
@@ -367,7 +368,6 @@ public class GameView {
             return btnView;
         }
 
-        // Styled PvZ stone fallback if menu_btn image is not placed in images/ yet
         StackPane fallbackBtn = new StackPane();
         fallbackBtn.setPrefSize(134, 46);
         fallbackBtn.setCursor(Cursor.HAND);
@@ -576,11 +576,12 @@ public class GameView {
         endStatusBanner.setVisible(false);
         tombstoneCanvas.getChildren().add(endStatusBanner);
 
-        // 1. Music Slider (matches artwork track x=224..362, y=131)
+        // 1. Music Slider
         tombstoneCanvas.getChildren().add(createTombstoneSlider(
                 224, 131, 138, musicLevel, !usingCustomArtwork,
                 val -> {
                     musicLevel = val;
+                    SoundManager.setMusicVolume(val);
                     if (musicLevel <= 0.02) {
                         SoundManager.pauseMusic();
                     } else if (!paused) {
@@ -589,11 +590,12 @@ public class GameView {
                 }
         ));
 
-        // 2. Sound FX Slider (matches artwork track x=224..362, y=159)
+        // 2. Sound FX Slider
         tombstoneCanvas.getChildren().add(createTombstoneSlider(
                 224, 159, 138, sfxLevel, !usingCustomArtwork,
                 val -> {
                     sfxLevel = val;
+                    SoundManager.setSfxVolume(val);
                     boolean shouldMute = (sfxLevel <= 0.02);
                     if (shouldMute != SoundManager.isMuted()) {
                         SoundManager.toggleMute();
@@ -689,7 +691,6 @@ public class GameView {
             sliderPane.getChildren().add(groove);
         }
 
-        // Purple-stone teardrop knob matching the PvZ tombstone slider thumb
         Polygon knob = new Polygon(
                 0.0, -11.0,
                 8.0, 2.0,
@@ -957,7 +958,6 @@ public class GameView {
         PixelReader reader = src.getPixelReader();
         if (reader == null || w <= 0 || h <= 0) return src;
 
-        // If already transparent at corners, keep as-is
         if (reader.getColor(0, 0).getOpacity() < 0.1) return src;
 
         WritableImage out = new WritableImage(w, h);
@@ -1142,8 +1142,12 @@ public class GameView {
         lastFrameNanos = 0;
         if (paused) {
             SoundManager.pauseMusic();
-        } else if (musicLevel > 0.02) {
-            SoundManager.resumeMusic();
+            SoundManager.playSfx("pause");
+        } else {
+            SoundManager.playSfx("points");
+            if (musicLevel > 0.02) {
+                SoundManager.resumeMusic();
+            }
         }
         endStatusBanner.setVisible(false);
         pedestalLabel.setText("Back To Game");
@@ -1198,6 +1202,11 @@ public class GameView {
 
     private void updateHud() {
         WaveManager wm = board.getWaveManager();
+        if (!firstZombieAnnounced && wm.getWaveSpawned() > 0) {
+            firstZombieAnnounced = true;
+            SoundManager.playSfx("zombies_coming");
+        }
+
         sunLabel.setText(String.valueOf(board.getSunBalance()));
         waveProgressBar.setProgress(wm.getProgress());
         waveTextLabel.setText("WAVE " + wm.getCurrentWave() + "/" + wm.getTotalWaves()

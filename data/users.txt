@@ -1,0 +1,8 @@
+admin,admin123,ADMIN
+player,player123,PLAYER
+bigmaro,maro123,PLAYER
+Omar,OM,PLAYER
+om,ss,PLAYER
+oms,dsa,PLAYER
+omar2,omar,PLAYER
+33,33,PLAYER

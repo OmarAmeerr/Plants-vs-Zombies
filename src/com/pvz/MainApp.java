@@ -76,6 +76,7 @@ public class MainApp extends Application {
             activeGameView.stopLoop();
             activeGameView = null;
         }
+        SoundManager.stopMusic();
         LoginView loginView = new LoginView(this, userManager);
         setSceneRoot(loginView.createView());
     }
@@ -94,6 +95,7 @@ public class MainApp extends Application {
             activeGameView.stopLoop();
             activeGameView = null;
         }
+        SoundManager.stopMusic();
         AdminView adminView = new AdminView(this, userManager, user);
         setSceneRoot(adminView.createView());
     }
