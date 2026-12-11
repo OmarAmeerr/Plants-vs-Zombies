@@ -23,6 +23,7 @@ import javafx.scene.effect.ColorAdjust;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.image.*;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
@@ -40,6 +41,7 @@ import javafx.util.Duration;
 import java.io.File;
 import java.util.ArrayDeque;
 import java.util.EnumMap;
+import java.util.Locale;
 import java.util.Map;
 
 public class GameView {
@@ -49,11 +51,12 @@ public class GameView {
     private static final double CAM_CROP_W = 0.6105;
     private static final double CAM_CROP_H = 0.9823;
 
-    // Exact 5x9 checkerboard grass block bounds inside the 1024x640 viewport
-    private static final double GRASS_X = 48.0;
-    private static final double GRASS_Y = 98.0;
-    private static final double GRASS_W = 900.0;
-    private static final double GRASS_H = 505.0;
+    // 5x9 checkerboard grass bounds as fractions of WINDOW_WIDTH / WINDOW_HEIGHT.
+    // Press F2 in-game to show the red grid, align with Arrow/WASD keys, then copy the printed ratios here.
+private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
+    private static final double DEFAULT_GRASS_Y_RATIO = 0.2490;
+    private static final double DEFAULT_GRASS_W_RATIO = 0.8710;
+    private static final double DEFAULT_GRASS_H_RATIO = 0.6650;
 
     private static final double SUN_COUNTER_CENTER_X = 55.0;
     private static final double SUN_COUNTER_CENTER_Y = 49.0;
@@ -70,7 +73,19 @@ public class GameView {
     private boolean shovelMode = false;
     private boolean paused = false;
 
+    // Live alignment state (toggled via F2)
+    private boolean hasLawnImage = false;
+    private boolean debugGridVisible = false;
+    private double grassXRatio = DEFAULT_GRASS_X_RATIO;
+    private double grassYRatio = DEFAULT_GRASS_Y_RATIO;
+    private double grassWRatio = DEFAULT_GRASS_W_RATIO;
+    private double grassHRatio = DEFAULT_GRASS_H_RATIO;
+    private double currentGrassW;
+    private double currentGrassH;
+
     private StackPane root;
+    private GridPane gridPane;
+    private Label debugReadoutLabel;
     private Label sunLabel;
     private ProgressBar waveProgressBar;
     private Label waveTextLabel;
@@ -101,19 +116,17 @@ public class GameView {
     public Parent createView() {
         root = new StackPane();
         root.setPrefSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
-        root.setStyle("-fx-background-color: #143614;");
+        root.setStyle("-fx-background-color: #0e240e;");
+        root.setFocusTraversable(true);
 
         root.setOnMousePressed(e -> {
+            root.requestFocus();
             if (e.getButton() == MouseButton.SECONDARY) {
                 clearAllSelections();
             }
         });
 
-        root.setOnKeyPressed(e -> {
-            if (e.getCode() == KeyCode.ESCAPE) {
-                togglePause();
-            }
-        });
+        root.addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
 
         StackPane lawnLayer = buildFullScreenLawn();
         Pane floatingHud = buildFloatingHud();
@@ -124,9 +137,36 @@ public class GameView {
         bannerLabel.setWrapText(true);
         bannerLabel.setAlignment(Pos.CENTER);
 
+        debugReadoutLabel = new Label();
+        debugReadoutLabel.setMouseTransparent(true);
+        debugReadoutLabel.setVisible(false);
+        debugReadoutLabel.setStyle("-fx-background-color: rgba(0, 0, 0, 0.82); -fx-text-fill: #fef08a;"
+                + "-fx-font-family: monospace; -fx-font-size: 12px; -fx-padding: 6 10 6 10; -fx-background-radius: 6;");
+        StackPane.setAlignment(debugReadoutLabel, Pos.BOTTOM_LEFT);
+        StackPane.setMargin(debugReadoutLabel, new Insets(0, 0, 12, 14));
+
         overlayModal = buildOverlayModal();
 
-        root.getChildren().addAll(lawnLayer, floatingHud, bannerLabel, overlayModal);
+        // Lock all game layers inside a fixed-ratio viewport so resizing / Full Screen never shifts alignment
+        StackPane viewport = new StackPane();
+        viewport.setMinSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
+        viewport.setPrefSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
+        viewport.setMaxSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
+        viewport.getChildren().addAll(lawnLayer, floatingHud, bannerLabel, debugReadoutLabel, overlayModal);
+
+        Runnable updateScale = () -> {
+            double w = root.getWidth();
+            double h = root.getHeight();
+            if (w > 0 && h > 0) {
+                double scale = Math.min(w / GameConstants.WINDOW_WIDTH, h / GameConstants.WINDOW_HEIGHT);
+                viewport.setScaleX(scale);
+                viewport.setScaleY(scale);
+            }
+        };
+        root.widthProperty().addListener((obs, oldV, newV) -> updateScale.run());
+        root.heightProperty().addListener((obs, oldV, newV) -> updateScale.run());
+
+        root.getChildren().add(viewport);
 
         SoundManager.playMusic("grasswalk");
         playReadySetPlantBanner();
@@ -134,12 +174,51 @@ public class GameView {
         return root;
     }
 
+    private void handleKeyPressed(KeyEvent e) {
+        if (e.getCode() == KeyCode.ESCAPE) {
+            togglePause();
+            e.consume();
+            return;
+        }
+        if (e.getCode() == KeyCode.F2) {
+            debugGridVisible = !debugGridVisible;
+            debugReadoutLabel.setVisible(debugGridVisible);
+            applyLawnBounds();
+            e.consume();
+            return;
+        }
+        if (!debugGridVisible) return;
+
+        double step = e.isShiftDown() ? 0.001 : 0.005;
+        boolean changed = true;
+        switch (e.getCode()) {
+            case LEFT:  grassXRatio -= step; break;
+            case RIGHT: grassXRatio += step; break;
+            case UP:    grassYRatio -= step; break;
+            case DOWN:  grassYRatio += step; break;
+            case A:     grassWRatio -= step; break;
+            case D:     grassWRatio += step; break;
+            case W:     grassHRatio -= step; break;
+            case S:     grassHRatio += step; break;
+            default:    changed = false; break;
+        }
+        if (changed) {
+            applyLawnBounds();
+            System.out.printf(Locale.US,
+                    "GRID RATIOS -> X=%.4f, Y=%.4f, W=%.4f, H=%.4f%n",
+                    grassXRatio, grassYRatio, grassWRatio, grassHRatio);
+            e.consume();
+        }
+    }
+
     private StackPane buildFullScreenLawn() {
         StackPane lawnStack = new StackPane();
+        lawnStack.setMinSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
         lawnStack.setPrefSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
+        lawnStack.setMaxSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
 
         Image lawnImg = AssetManager.getImage("lawn");
-        boolean hasLawnImage = (lawnImg != null);
+        hasLawnImage = (lawnImg != null);
         if (hasLawnImage) {
             ImageView bgView = new ImageView(lawnImg);
             double imgW = lawnImg.getWidth();
@@ -156,18 +235,22 @@ public class GameView {
             lawnStack.getChildren().add(bgView);
         }
 
-        double gx = hasLawnImage ? GRASS_X : 120.0;
-        double gy = hasLawnImage ? GRASS_Y : 105.0;
-        double gw = hasLawnImage ? GRASS_W : 783.0;
-        double gh = hasLawnImage ? GRASS_H : 495.0;
+        double gx = computeGrassX();
+        double gy = computeGrassY();
+        double gw = computeGrassW();
+        double gh = computeGrassH();
+        currentGrassW = gw;
+        currentGrassH = gh;
         double tileW = gw / GameConstants.COLS;
         double tileH = gh / GameConstants.ROWS;
 
         Pane playfieldPane = new Pane();
+        playfieldPane.setMinSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
         playfieldPane.setPrefSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
+        playfieldPane.setMaxSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
         playfieldPane.setPickOnBounds(false);
 
-        GridPane gridPane = new GridPane();
+        gridPane = new GridPane();
         gridPane.setLayoutX(gx);
         gridPane.setLayoutY(gy);
 
@@ -181,11 +264,7 @@ public class GameView {
                 tile.setMaxSize(tileW, tileH);
                 tileCells[r][c] = tile;
 
-                String idleStyle = hasLawnImage
-                        ? "-fx-background-color: transparent;"
-                        : "-fx-background-color: " + (((r + c) % 2 == 0) ? "#59b327" : "#499c1d")
-                          + "; -fx-border-color: rgba(255,255,255,0.08);";
-                tile.setStyle(idleStyle);
+                tile.setStyle(getIdleTileStyle(row, col));
 
                 tile.setOnMouseEntered(e -> {
                     if (paused || board.getStatus() != GameBoard.GameStatus.PLAYING) return;
@@ -199,12 +278,12 @@ public class GameView {
 
                 tile.setOnMouseExited(e -> {
                     tile.getChildren().clear();
-                    tile.setStyle(idleStyle);
+                    tile.setStyle(getIdleTileStyle(row, col));
                 });
 
                 tile.setOnMouseClicked(e -> {
                     if (e.getButton() == MouseButton.PRIMARY) {
-                        handleTileClick(row, col, tile, idleStyle);
+                        handleTileClick(row, col, tile);
                     }
                 });
                 gridPane.add(tile, c, r);
@@ -231,9 +310,72 @@ public class GameView {
         return lawnStack;
     }
 
+    private double computeGrassX() {
+        return hasLawnImage ? grassXRatio * GameConstants.WINDOW_WIDTH : 120.0;
+    }
+
+    private double computeGrassY() {
+        return hasLawnImage ? grassYRatio * GameConstants.WINDOW_HEIGHT : 105.0;
+    }
+
+    private double computeGrassW() {
+        return hasLawnImage ? grassWRatio * GameConstants.WINDOW_WIDTH : 783.0;
+    }
+
+    private double computeGrassH() {
+        return hasLawnImage ? grassHRatio * GameConstants.WINDOW_HEIGHT : 495.0;
+    }
+
+    private String getIdleTileStyle(int r, int c) {
+        if (debugGridVisible) {
+            return "-fx-background-color: rgba(255, 0, 0, 0.08); -fx-border-color: rgba(255, 50, 50, 0.90); -fx-border-width: 1.5;";
+        }
+        return hasLawnImage
+                ? "-fx-background-color: transparent;"
+                : "-fx-background-color: " + (((r + c) % 2 == 0) ? "#59b327" : "#499c1d")
+                  + "; -fx-border-color: rgba(255,255,255,0.08);";
+    }
+
+    private void applyLawnBounds() {
+        double gx = computeGrassX();
+        double gy = computeGrassY();
+        double gw = computeGrassW();
+        double gh = computeGrassH();
+        currentGrassW = gw;
+        currentGrassH = gh;
+
+        double tileW = gw / GameConstants.COLS;
+        double tileH = gh / GameConstants.ROWS;
+
+        gridPane.setLayoutX(gx);
+        gridPane.setLayoutY(gy);
+        for (int r = 0; r < GameConstants.ROWS; r++) {
+            for (int c = 0; c < GameConstants.COLS; c++) {
+                StackPane tile = tileCells[r][c];
+                if (tile != null) {
+                    tile.setPrefSize(tileW, tileH);
+                    tile.setMinSize(tileW, tileH);
+                    tile.setMaxSize(tileW, tileH);
+                    tile.setStyle(getIdleTileStyle(r, c));
+                }
+            }
+        }
+        if (renderer != null) {
+            renderer.updateLawnBounds(gx, gy, gw, gh);
+        }
+        if (debugReadoutLabel != null) {
+            debugReadoutLabel.setText(String.format(Locale.US,
+                    "GRID CALIBRATOR (F2 hide | Arrows: Move | A/D: Width | W/S: Height | Shift: Fine)%n"
+                            + "X=%.4f  Y=%.4f  W=%.4f  H=%.4f",
+                    grassXRatio, grassYRatio, grassWRatio, grassHRatio));
+        }
+    }
+
     private Pane buildFloatingHud() {
         Pane hudPane = new Pane();
+        hudPane.setMinSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
         hudPane.setPrefSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
+        hudPane.setMaxSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
         hudPane.setPickOnBounds(false);
 
         // 1. Floating Top-Left Seed Bank + Attached Shovel Slot
@@ -306,7 +448,7 @@ public class GameView {
 
         topLeftCluster.getChildren().addAll(seedBankTray, shovelButton);
 
-        // 2. Floating Top-Right PvZ Stone MENU Button (SFX button removed)
+        // 2. Floating Top-Right PvZ Stone MENU Button
         Node menuButton = buildStoneMenuButton();
         menuButton.setLayoutX(GameConstants.WINDOW_WIDTH - 154);
         menuButton.setLayoutY(8);
@@ -367,7 +509,6 @@ public class GameView {
             return btnView;
         }
 
-        // Styled PvZ stone fallback if menu_btn image is not placed in images/ yet
         StackPane fallbackBtn = new StackPane();
         fallbackBtn.setPrefSize(134, 46);
         fallbackBtn.setCursor(Cursor.HAND);
@@ -497,19 +638,24 @@ public class GameView {
         return img;
     }
 
-    private void showGhostPreview(StackPane tile, PlantType type) {
+private void showGhostPreview(StackPane tile, PlantType type) {
         tile.getChildren().clear();
+        double tileH = currentGrassH / GameConstants.ROWS;
+
         Image img = AssetManager.getImage(type.name().toLowerCase());
         if (img != null) {
+            double hScale = EntityRenderer.getPlantHeightScale(type);
             ImageView ghost = new ImageView(img);
-            ghost.setFitWidth(68);
-            ghost.setFitHeight(74);
+            ghost.setFitHeight(tileH * hScale);
             ghost.setPreserveRatio(true);
-            ghost.setOpacity(0.5);
+            ghost.setOpacity(0.52);
             ghost.setMouseTransparent(true);
+
+            StackPane.setAlignment(ghost, Pos.BOTTOM_CENTER);
+            StackPane.setMargin(ghost, new Insets(0, 0, tileH * (1.0 - EntityRenderer.PLANT_FOOT_Y_RATIO), 0));
             tile.getChildren().add(ghost);
         } else {
-            Circle ghost = new Circle(22, Color.rgb(134, 239, 172, 0.55));
+            Circle ghost = new Circle(tileH * 0.28, Color.rgb(134, 239, 172, 0.55));
             ghost.setMouseTransparent(true);
             tile.getChildren().add(ghost);
         }
@@ -564,7 +710,6 @@ public class GameView {
             tombstoneCanvas.getChildren().add(drawVectorPvzTombstone(modalW, modalH));
         }
 
-        // Victory / Game Over top banner (hidden during normal Pause)
         endStatusBanner = new Label("");
         endStatusBanner.setLayoutX(20);
         endStatusBanner.setLayoutY(-34);
@@ -576,7 +721,7 @@ public class GameView {
         endStatusBanner.setVisible(false);
         tombstoneCanvas.getChildren().add(endStatusBanner);
 
-        // 1. Music Slider (matches artwork track x=224..362, y=131)
+        // 1. Music Slider
         tombstoneCanvas.getChildren().add(createTombstoneSlider(
                 224, 131, 138, musicLevel, !usingCustomArtwork,
                 val -> {
@@ -589,7 +734,7 @@ public class GameView {
                 }
         ));
 
-        // 2. Sound FX Slider (matches artwork track x=224..362, y=159)
+        // 2. Sound FX Slider
         tombstoneCanvas.getChildren().add(createTombstoneSlider(
                 224, 159, 138, sfxLevel, !usingCustomArtwork,
                 val -> {
@@ -615,13 +760,13 @@ public class GameView {
                 315, 205, 29, 28, false, !usingCustomArtwork,
                 checked -> {
                     SoundManager.playSfx("points");
-                    if (root.getScene() != null && root.getScene().getWindow() instanceof Stage stage) {
-                        stage.setFullScreen(checked);
+                    if (root.getScene() != null && root.getScene().getWindow() instanceof Stage) {
+                        ((Stage) root.getScene().getWindow()).setFullScreen(checked);
                     }
                 }
         ));
 
-        // 5. Stone Buttons: View Almanac / Restart Level / Main Menu
+        // 5. Stone Buttons
         tombstoneCanvas.getChildren().addAll(
                 createTombstoneActionButton("View Almanac", 125, 241, 210, 34, 18, usingCustomArtwork, () -> {
                     SoundManager.playSfx("points");
@@ -637,7 +782,7 @@ public class GameView {
                 })
         );
 
-        // 6. Bottom Stone Pedestal Button: "Back To Game" (or "Play Again" on Victory/Loss)
+        // 6. Bottom Stone Pedestal Button
         StackPane pedestalBtn = new StackPane();
         pedestalBtn.setLayoutX(62);
         pedestalBtn.setLayoutY(375);
@@ -689,7 +834,6 @@ public class GameView {
             sliderPane.getChildren().add(groove);
         }
 
-        // Purple-stone teardrop knob matching the PvZ tombstone slider thumb
         Polygon knob = new Polygon(
                 0.0, -11.0,
                 8.0, 2.0,
@@ -867,30 +1011,25 @@ public class GameView {
         Canvas c = new Canvas(w, h);
         GraphicsContext g = c.getGraphicsContext2D();
 
-        // Base Pedestal
         g.setFill(Color.web("#666c85"));
         g.setStroke(Color.web("#181a24"));
         g.setLineWidth(4.0);
         g.fillPolygon(new double[]{20, 440, 415, 45}, new double[]{456, 456, 362, 362}, 4);
         g.strokePolygon(new double[]{20, 440, 415, 45}, new double[]{456, 456, 362, 362}, 4);
 
-        // Main Tombstone Slab
         g.setFill(Color.web("#717791"));
         g.fillRoundRect(68, 62, 324, 304, 52, 52);
         g.strokeRoundRect(68, 62, 324, 304, 52, 52);
 
-        // Top Skull Crest Arch
         g.fillOval(162, 12, 136, 86);
         g.strokeOval(162, 12, 136, 86);
 
-        // Inner Recessed Dark Stone Panel
         g.setFill(Color.web("#323645"));
         g.fillRoundRect(98, 114, 264, 242, 24, 24);
         g.strokeRoundRect(98, 114, 264, 242, 24, 24);
 
         p.getChildren().add(c);
 
-        // Carved Header & Labels
         Label menuHeader = new Label("MENU");
         menuHeader.setLayoutX(130);
         menuHeader.setLayoutY(64);
@@ -957,7 +1096,6 @@ public class GameView {
         PixelReader reader = src.getPixelReader();
         if (reader == null || w <= 0 || h <= 0) return src;
 
-        // If already transparent at corners, keep as-is
         if (reader.getColor(0, 0).getOpacity() < 0.1) return src;
 
         WritableImage out = new WritableImage(w, h);
@@ -1068,7 +1206,7 @@ public class GameView {
         styleShovelButton(false);
     }
 
-    private void handleTileClick(int row, int col, StackPane tile, String idleStyle) {
+    private void handleTileClick(int row, int col, StackPane tile) {
         if (paused || board.getStatus() != GameBoard.GameStatus.PLAYING) return;
 
         if (shovelMode) {
@@ -1077,7 +1215,7 @@ public class GameView {
                 renderer.markShoveled(existing);
                 board.removePlant(row, col);
                 SoundManager.playSfx("shovel");
-                tile.setStyle(idleStyle);
+                tile.setStyle(getIdleTileStyle(row, col));
                 clearAllSelections();
             }
             return;
@@ -1089,7 +1227,7 @@ public class GameView {
                     board.placePlant(selectedPlant, row, col);
                     SoundManager.playSfx("plant");
                     tile.getChildren().clear();
-                    tile.setStyle(idleStyle);
+                    tile.setStyle(getIdleTileStyle(row, col));
                     clearPlantSelection();
                 } catch (InvalidPositionException ignored) {
                     SoundManager.playSfx("buzzer");
