@@ -1,0 +1,349 @@
+package com.pvz.view;
+
+import com.pvz.MainApp;
+import com.pvz.model.user.Role;
+import com.pvz.model.user.User;
+import javafx.animation.FadeTransition;
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Cursor;
+import javafx.scene.Parent;
+import javafx.scene.control.Label;
+import javafx.scene.effect.DropShadow;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Polygon;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.TextAlignment;
+import javafx.util.Duration;
+
+import java.io.File;
+
+public class MenuView {
+    private static final double WIDTH = 1024.0;
+    private static final double HEIGHT = 640.0;
+
+    private final MainApp app;
+    private final User currentUser;
+    private final String pvzFontFamily;
+
+    private StackPane rootStack;
+    private Pane mainCanvas;
+    private Label toastLabel;
+    private PauseTransition toastTimer;
+    private boolean muted = false;
+
+    public MenuView(MainApp app, User currentUser) {
+        this.app = app;
+        this.currentUser = currentUser;
+        this.pvzFontFamily = resolvePvzFontFamily();
+    }
+
+    public Parent createView() {
+        rootStack = new StackPane();
+        rootStack.setPrefSize(WIDTH, HEIGHT);
+
+        mainCanvas = new Pane();
+        mainCanvas.setPrefSize(WIDTH, HEIGHT);
+
+        // 1. Clean PvZ Yard, Wooden Sign & Tombstone Artwork
+        Image bgImg = loadMenuBackground();
+        if (bgImg != null) {
+            ImageView bgView = new ImageView(bgImg);
+            bgView.setFitWidth(WIDTH);
+            bgView.setFitHeight(HEIGHT);
+            bgView.setPreserveRatio(false);
+            mainCanvas.getChildren().add(bgView);
+        } else {
+            Rectangle fallback = new Rectangle(WIDTH, HEIGHT, Color.web("#365314"));
+            mainCanvas.getChildren().add(fallback);
+        }
+
+        // 2. Player Name inside the dark brown slot under "WELCOME BACK,"
+        String displayName = (currentUser != null && currentUser.getUsername() != null && !currentUser.getUsername().isEmpty())
+                ? currentUser.getUsername() + "!"
+                : "Player!";
+        Label playerNameLabel = new Label(displayName);
+        playerNameLabel.setLayoutX(70);
+        playerNameLabel.setLayoutY(84);
+        playerNameLabel.setPrefSize(295, 30);
+        playerNameLabel.setAlignment(Pos.CENTER);
+        playerNameLabel.setRotate(-1.2);
+        playerNameLabel.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 19));
+        playerNameLabel.setTextFill(Color.web("#fffbeb"));
+        playerNameLabel.setEffect(createOutlineShadow());
+        mainCanvas.getChildren().add(playerNameLabel);
+
+        // 3. Second wooden plank: "IF THIS IS NOT YOU, CLICK HERE." -> Switch account
+        StackPane switchUserPlank = new StackPane();
+        switchUserPlank.setLayoutX(54);
+        switchUserPlank.setLayoutY(131);
+        switchUserPlank.setPrefSize(322, 37);
+        switchUserPlank.setRotate(-1.4);
+        switchUserPlank.setCursor(Cursor.HAND);
+
+        Label switchUserLabel = new Label("IF THIS IS NOT YOU, CLICK HERE.");
+        switchUserLabel.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 12));
+        switchUserLabel.setTextFill(Color.web("#f5e6c8"));
+        switchUserLabel.setEffect(createOutlineShadow());
+        switchUserPlank.getChildren().add(switchUserLabel);
+
+        switchUserPlank.setOnMouseEntered(e -> switchUserLabel.setTextFill(Color.web("#fde047")));
+        switchUserPlank.setOnMouseExited(e -> switchUserLabel.setTextFill(Color.web("#f5e6c8")));
+        switchUserPlank.setOnMouseClicked(e -> {
+            SoundManager.playSfx("points");
+            app.showLogin();
+        });
+        mainCanvas.getChildren().add(switchUserPlank);
+
+        // Optional: Small bottom-left wooden tag -> Admin Panel (only shown for ADMIN role)
+        if (currentUser != null && currentUser.getRole() == Role.ADMIN) {
+            StackPane adminTag = new StackPane();
+            adminTag.setLayoutX(58);
+            adminTag.setLayoutY(186);
+            adminTag.setPrefSize(92, 32);
+            adminTag.setRotate(-4.0);
+            adminTag.setCursor(Cursor.HAND);
+
+            Label adminLbl = new Label("ADMIN");
+            adminLbl.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 12));
+            adminLbl.setTextFill(Color.web("#93c5fd"));
+            adminLbl.setEffect(createOutlineShadow());
+            adminTag.getChildren().add(adminLbl);
+
+            adminTag.setOnMouseEntered(e -> adminLbl.setTextFill(Color.WHITE));
+            adminTag.setOnMouseExited(e -> adminLbl.setTextFill(Color.web("#93c5fd")));
+            adminTag.setOnMouseClicked(e -> {
+                SoundManager.playSfx("points");
+                app.showAdmin(currentUser);
+            });
+            mainCanvas.getChildren().add(adminTag);
+        }
+
+        // 4. Tombstone Top Arch: "DAY - 1-1" badge + polygon hotspot aligned to the ADVENTURE slab
+        // 4. Tombstone Top Arch: place "1" on each side of the painted "-"
+        Label dayLeftDigit = new Label("1");
+        dayLeftDigit.setLayoutX(732);
+        dayLeftDigit.setLayoutY(73);
+        dayLeftDigit.setRotate(3.5);
+        dayLeftDigit.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 22));
+        dayLeftDigit.setTextFill(Color.web("#f3f4f6"));
+        dayLeftDigit.setEffect(createOutlineShadow());
+        dayLeftDigit.setMouseTransparent(true);
+
+        Label dayRightDigit = new Label("1");
+        dayRightDigit.setLayoutX(763);
+        dayRightDigit.setLayoutY(74);
+        dayRightDigit.setRotate(3.5);
+        dayRightDigit.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 22));
+        dayRightDigit.setTextFill(Color.web("#f3f4f6"));
+        dayRightDigit.setEffect(createOutlineShadow());
+        dayRightDigit.setMouseTransparent(true);
+
+        mainCanvas.getChildren().addAll(dayLeftDigit, dayRightDigit);
+
+        Polygon adventureHotspot = new Polygon(
+                528.0, 108.0,
+                680.0, 104.0,
+                762.0, 107.0,
+                768.0, 114.0,
+                924.0, 126.0,
+                912.0, 205.0,
+                525.0, 174.0
+        );
+        adventureHotspot.setFill(Color.TRANSPARENT);
+        adventureHotspot.setStroke(null);
+        adventureHotspot.setCursor(Cursor.HAND);
+        adventureHotspot.setOnMouseClicked(e -> {
+            SoundManager.playSfx("points");
+            app.showGame(currentUser);
+        });
+        mainCanvas.getChildren().add(adventureHotspot);
+
+        // 5. Three Flower Pots at bottom-right -> OPTIONS / HELP / QUIT
+        mainCanvas.getChildren().addAll(
+                createFlowerPotHotspot("OPTIONS", 709, 496, 104, 58, -5.0, () -> {
+                    muted = !muted;
+                    SoundManager.playSfx("points");
+                    showWoodenToast(muted ? "Audio Muted (SFX Paused)" : "Audio Enabled!");
+                }),
+                createFlowerPotHotspot("HELP", 815, 522, 88, 60, 0.0, () -> {
+                    SoundManager.playSfx("points");
+                    showHelpOverlay();
+                }),
+                createFlowerPotHotspot("QUIT", 905, 513, 92, 60, 3.0, () -> {
+                    SoundManager.playSfx("shovel");
+                    Platform.exit();
+                })
+        );
+
+        // 6. Floating wooden notification banner
+        toastLabel = new Label("");
+        toastLabel.setStyle(
+                "-fx-background-color: linear-gradient(to bottom, #7c4d25, #4e2e14);" +
+                "-fx-border-color: #261407; -fx-border-width: 3; -fx-border-radius: 10; -fx-background-radius: 10;" +
+                "-fx-text-fill: #fef08a; -fx-font-family: 'Trebuchet MS'; -fx-font-weight: bold; -fx-font-size: 15px;" +
+                "-fx-padding: 10 22 10 22;"
+        );
+        toastLabel.setEffect(new DropShadow(12, Color.rgb(0, 0, 0, 0.65)));
+        toastLabel.setVisible(false);
+        toastLabel.setMouseTransparent(true);
+        StackPane.setAlignment(toastLabel, Pos.BOTTOM_CENTER);
+        StackPane.setMargin(toastLabel, new Insets(0, 0, 24, 0));
+
+        rootStack.getChildren().addAll(mainCanvas, toastLabel);
+        return rootStack;
+    }
+
+    private StackPane createFlowerPotHotspot(String text, double x, double y,
+                                             double w, double h, double angle,
+                                             Runnable onClick) {
+        StackPane pot = new StackPane();
+        pot.setLayoutX(x);
+        pot.setLayoutY(y);
+        pot.setPrefSize(w, h);
+        pot.setRotate(angle);
+        pot.setCursor(Cursor.HAND);
+        pot.setStyle("-fx-background-color: transparent;");
+
+        Label lbl = new Label(text);
+        lbl.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 14));
+        lbl.setTextFill(Color.web("#292524"));
+
+        pot.getChildren().add(lbl);
+
+        pot.setOnMouseEntered(e -> lbl.setTextFill(Color.web("#15803d")));
+        pot.setOnMouseExited(e -> lbl.setTextFill(Color.web("#292524")));
+        pot.setOnMouseClicked(e -> onClick.run());
+        return pot;
+    }
+
+    private void showHelpOverlay() {
+        StackPane dim = new StackPane();
+        dim.setStyle("-fx-background-color: rgba(0, 0, 0, 0.62);");
+
+        VBox card = new VBox(14);
+        card.setMaxWidth(520);
+        card.setMaxHeight(360);
+        card.setAlignment(Pos.CENTER);
+        card.setPadding(new Insets(26, 32, 26, 32));
+        card.setStyle(
+                "-fx-background-color: linear-gradient(to bottom, #fef3c7, #fde68a);" +
+                "-fx-border-color: #78350f; -fx-border-width: 5;" +
+                "-fx-background-radius: 16; -fx-border-radius: 16;"
+        );
+
+        Label title = new Label("HOW TO DEFEND YOUR LAWN");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 22));
+        title.setTextFill(Color.web("#78350f"));
+
+        Label body = new Label(
+                "• Click falling Suns and plant Sunflowers to gather Sun energy.\n" +
+                "• Survive all 3 Waves in Adventure Mode: Front Yard, Conehead Invasion, and Buckethead Siege!\n" +
+                "• Place Wall-nuts in front to stall Zombies and use Cherry Bombs for large crowds.\n" +
+                "• Use the Shovel tool to dig up plants and rearrange your defense."
+        );
+        body.setFont(Font.font("Trebuchet MS", FontWeight.BOLD, 14));
+        body.setTextFill(Color.web("#451a03"));
+        body.setWrapText(true);
+        body.setTextAlignment(TextAlignment.LEFT);
+
+        StackPane closeBtn = new StackPane();
+        closeBtn.setPrefSize(180, 44);
+        closeBtn.setMaxWidth(180);
+        closeBtn.setCursor(Cursor.HAND);
+        closeBtn.setStyle(
+                "-fx-background-color: linear-gradient(to bottom, #4d7c0f, #365314);" +
+                "-fx-border-color: #1a2e05; -fx-border-width: 3;" +
+                "-fx-background-radius: 10; -fx-border-radius: 10;"
+        );
+        Label closeLbl = new Label("GOT IT!");
+        closeLbl.setFont(Font.font("Georgia", FontWeight.BOLD, 18));
+        closeLbl.setTextFill(Color.web("#fef08a"));
+        closeBtn.getChildren().add(closeLbl);
+        closeBtn.setOnMouseClicked(e -> {
+            SoundManager.playSfx("points");
+            rootStack.getChildren().remove(dim);
+        });
+
+        card.getChildren().addAll(title, body, closeBtn);
+        dim.getChildren().add(card);
+        rootStack.getChildren().add(dim);
+    }
+
+    private Image loadMenuBackground() {
+        Image img = AssetManager.getImage("menu_bg");
+        if (img != null) return img;
+
+        String[] candidates = {
+                "images/menu_bg.jpg",
+                "images/menu_bg.png",
+                "images/main_menu.jpg",
+                "images/main_menu.png"
+        };
+        for (String path : candidates) {
+            File f = new File(path);
+            if (f.exists()) {
+                return new Image(f.toURI().toString());
+            }
+        }
+        return null;
+    }
+
+    private String resolvePvzFontFamily() {
+        String[] folders = {"fonts", "data", "images"};
+        for (String folderName : folders) {
+            File dir = new File(folderName);
+            if (dir.exists() && dir.isDirectory()) {
+                File[] files = dir.listFiles((d, name) -> {
+                    String lower = name.toLowerCase();
+                    return lower.endsWith(".ttf") || lower.endsWith(".otf");
+                });
+                if (files != null && files.length > 0) {
+                    Font loaded = Font.loadFont(files[0].toURI().toString(), 24);
+                    if (loaded != null && loaded.getFamily() != null) {
+                        return loaded.getFamily();
+                    }
+                }
+            }
+        }
+        return "Impact";
+    }
+
+    private void showWoodenToast(String message) {
+        toastLabel.setText(message);
+        toastLabel.setVisible(true);
+        toastLabel.setOpacity(1.0);
+
+        if (toastTimer != null) {
+            toastTimer.stop();
+        }
+        toastTimer = new PauseTransition(Duration.seconds(2.2));
+        toastTimer.setOnFinished(e -> {
+            FadeTransition ft = new FadeTransition(Duration.millis(300), toastLabel);
+            ft.setFromValue(1.0);
+            ft.setToValue(0.0);
+            ft.setOnFinished(ev -> toastLabel.setVisible(false));
+            ft.play();
+        });
+        toastTimer.play();
+    }
+
+    private DropShadow createOutlineShadow() {
+        DropShadow ds = new DropShadow();
+        ds.setColor(Color.rgb(15, 10, 5, 0.92));
+        ds.setRadius(2.2);
+        ds.setSpread(0.75);
+        ds.setOffsetX(1.2);
+        ds.setOffsetY(1.5);
+        return ds;
+    }
+}

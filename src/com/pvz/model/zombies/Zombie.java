@@ -1,0 +1,66 @@
+package com.pvz.model.zombies;
+
+import com.pvz.model.core.Attacker;
+import com.pvz.model.core.Character;
+import com.pvz.model.core.GameConstants;
+import com.pvz.model.core.Movable;
+import com.pvz.model.plants.Plant;
+
+public abstract class Zombie extends Character implements Movable, Attacker {
+    protected int attackPower;
+    protected double speed;
+    protected ZombieType type;
+    protected int row;
+    protected boolean eating;
+
+    public Zombie(double x, int row, int health, int attackPower, double speed, double attackInterval, ZombieType type) {
+        super(x, GameConstants.rowToY(row) + 10, 62, 84, health, attackInterval);
+        this.row = row;
+        this.attackPower = attackPower;
+        this.speed = speed;
+        this.type = type;
+        this.eating = false;
+    }
+
+    public void act(double dt, Plant blockingPlant) {
+        if (!isAlive()) return;
+        if (blockingPlant != null && blockingPlant.isAlive()) {
+            eating = true;
+            actionTimer += dt;
+            if (actionTimer >= waitingTime) {
+                actionTimer = 0.0;
+                attack(blockingPlant);
+            }
+        } else {
+            eating = false;
+            actionTimer = 0.0;
+            move(dt);
+        }
+    }
+
+    @Override
+    public void move(double dt) {
+        if (!active || eating) return;
+        x -= speed * dt;
+    }
+
+    @Override
+    public void attack(Character target) {
+        if (target != null && target.isAlive()) {
+            target.takeDamage(attackPower);
+        }
+    }
+
+    @Override
+    public int getAttackPower() { return attackPower; }
+
+    @Override
+    public void setAttackPower(int attackPower) { this.attackPower = attackPower; }
+
+    public double getSpeed() { return speed; }
+    public void setSpeed(double speed) { this.speed = speed; }
+
+    public ZombieType getType() { return type; }
+    public int getRow() { return row; }
+    public boolean isEating() { return eating; }
+}
