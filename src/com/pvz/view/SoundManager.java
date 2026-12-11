@@ -1,112 +1,122 @@
 package com.pvz.view;
 
-import javax.sound.sampled.*;
-import java.io.ByteArrayInputStream;
+import javafx.scene.media.AudioClip;
+import javafx.scene.media.Media;
+import javafx.scene.media.MediaPlayer;
+
 import java.io.File;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 
 public class SoundManager {
-
-    private static class SoundData {
-
-        final AudioFormat format;
-        final byte[] bytes;
-
-        SoundData(AudioFormat format, byte[] bytes) {
-            this.format = format;
-            this.bytes = bytes;
-        }
-    }
-
-    private static final Map<String, SoundData> CACHE = new ConcurrentHashMap<>();
-    private static final Map<String, Long> LAST_PLAYED = new ConcurrentHashMap<>();
-
-    private static Clip musicClip;
-    private static String currentMusicKey;
+    private static MediaPlayer musicPlayer;
+    private static double musicVolume = 0.75;
+    private static double sfxVolume = 0.85;
     private static boolean muted = false;
 
-    private SoundManager() {
-    }
+    private static final Map<String, AudioClip> sfxCache = new HashMap<>();
+    private static final Map<String, Long> lastPlayedMs = new HashMap<>();
+    private static final Set<String> missingSfx = new HashSet<>();
 
-    public static void playSfx(String key) {
-        if (muted || key == null) {
-            return;
-        }
-        SoundData data = loadSound(key);
-        if (data == null) {
-            return;
-        }
-
-        try {
-            Clip clip = AudioSystem.getClip();
-            clip.open(data.format, data.bytes, 0, data.bytes.length);
-            clip.addLineListener(event -> {
-                if (event.getType() == LineEvent.Type.STOP) {
-                    clip.close();
-                }
-            });
-            clip.start();
-        } catch (Exception ignored) {
-        }
-    }
-
-    public static void playSfxThrottled(String key, long minIntervalMs) {
-        long now = System.currentTimeMillis();
-        long prev = LAST_PLAYED.getOrDefault(key, 0L);
-        if (now - prev >= minIntervalMs) {
-            LAST_PLAYED.put(key, now);
-            playSfx(key);
-        }
-    }
-
-    public static void playMusic(String key) {
+    public static void playMusic(String trackName) {
         stopMusic();
-        currentMusicKey = key;
-        if (muted || key == null) {
-            return;
-        }
-
-        SoundData data = loadSound(key);
-        if (data == null) {
+        File file = resolveAudioFile(trackName);
+        if (file == null) {
+            System.err.println("[SoundManager] Music file not found in sounds/: " + trackName);
             return;
         }
 
         try {
-            musicClip = AudioSystem.getClip();
-            musicClip.open(data.format, data.bytes, 0, data.bytes.length);
-            if (musicClip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
-                FloatControl gain = (FloatControl) musicClip.getControl(FloatControl.Type.MASTER_GAIN);
-                gain.setValue(Math.max(gain.getMinimum(), -8.0f));
-            }
-            musicClip.loop(Clip.LOOP_CONTINUOUSLY);
-        } catch (Exception ignored) {
-            musicClip = null;
+            Media media = new Media(file.toURI().toString());
+            musicPlayer = new MediaPlayer(media);
+            musicPlayer.setCycleCount(MediaPlayer.INDEFINITE);
+            musicPlayer.setVolume(muted ? 0.0 : musicVolume);
+            musicPlayer.setOnError(() ->
+                    System.err.println("[SoundManager] Playback error: " + musicPlayer.getError()));
+            musicPlayer.play();
+        } catch (Exception e) {
+            System.err.println("[SoundManager] Failed to play music '" + trackName + "': " + e.getMessage());
         }
     }
 
     public static void pauseMusic() {
-        if (musicClip != null && musicClip.isRunning()) {
-            musicClip.stop();
+        if (musicPlayer != null) {
+            musicPlayer.pause();
         }
     }
 
     public static void resumeMusic() {
-        if (!muted && musicClip != null && !musicClip.isRunning()) {
-            musicClip.loop(Clip.LOOP_CONTINUOUSLY);
+        if (musicPlayer != null && !muted && musicVolume > 0.01) {
+            musicPlayer.play();
         }
     }
 
     public static void stopMusic() {
-        if (musicClip != null) {
-            try {
-                musicClip.stop();
-                musicClip.close();
-            } catch (Exception ignored) {
-            }
-            musicClip = null;
+        if (musicPlayer != null) {
+            musicPlayer.stop();
+            musicPlayer.dispose();
+            musicPlayer = null;
         }
-        currentMusicKey = null;
+    }
+
+    public static void setMusicVolume(double volume) {
+        musicVolume = Math.max(0.0, Math.min(1.0, volume));
+        if (musicPlayer != null) {
+            musicPlayer.setVolume(muted ? 0.0 : musicVolume);
+        }
+    }
+
+    public static double getMusicVolume() {
+        return musicVolume;
+    }
+
+    public static void setSfxVolume(double volume) {
+        sfxVolume = Math.max(0.0, Math.min(1.0, volume));
+    }
+
+    public static double getSfxVolume() {
+        return sfxVolume;
+    }
+
+    public static void playSfx(String sfxName) {
+        playSfx(sfxName, 1.0);
+    }
+
+    public static void playSfx(String sfxName, double volumeScale) {
+        if (muted || sfxVolume <= 0.01 || missingSfx.contains(sfxName)) {
+            return;
+        }
+
+        AudioClip clip = loadAudioClip(sfxName);
+        if (clip != null) {
+            clip.play(Math.max(0.0, Math.min(1.0, sfxVolume * volumeScale)));
+        }
+    }
+
+    public static void playSfxThrottled(String sfxName, long minIntervalMs) {
+        playSfxThrottled(sfxName, minIntervalMs, 1.0);
+    }
+
+    public static void playSfxThrottled(String sfxName, long minIntervalMs, double volumeScale) {
+        long now = System.currentTimeMillis();
+        long prev = lastPlayedMs.getOrDefault(sfxName, 0L);
+        if (now - prev < minIntervalMs) {
+            return;
+        }
+        lastPlayedMs.put(sfxName, now);
+        playSfx(sfxName, volumeScale);
+    }
+
+    public static void playSound(String sfxName) {
+        playSfx(sfxName);
+    }
+
+    public static void playSound(String sfxName, double volumeScale) {
+        playSfx(sfxName, volumeScale);
     }
 
     public static boolean isMuted() {
@@ -114,44 +124,75 @@ public class SoundManager {
     }
 
     public static void toggleMute() {
-        muted = !muted;
-        if (muted) {
-            pauseMusic();
-        } else if (musicClip != null) {
-            resumeMusic();
-        } else if (currentMusicKey != null) {
-            playMusic(currentMusicKey);
+        setMuted(!muted);
+    }
+
+    public static void setMuted(boolean mute) {
+        muted = mute;
+        if (musicPlayer != null) {
+            musicPlayer.setVolume(muted ? 0.0 : musicVolume);
         }
     }
 
-    private static SoundData loadSound(String key) {
-        if (CACHE.containsKey(key)) {
-            return CACHE.get(key);
-        }
-        File file = new File("sounds", key + ".wav");
-        if (!file.exists() || !file.isFile()) {
+    private static AudioClip loadAudioClip(String sfxName) {
+        AudioClip clip = sfxCache.get(sfxName);
+        if (clip != null) return clip;
+
+        File file = resolveAudioFile(sfxName);
+        if (file == null) {
+            missingSfx.add(sfxName);
             return null;
+        }
+        try {
+            clip = new AudioClip(file.toURI().toString());
+            sfxCache.put(sfxName, clip);
+            return clip;
+        } catch (Exception e) {
+            missingSfx.add(sfxName);
+            return null;
+        }
+    }
+
+    private static File resolveAudioFile(String name) {
+        if (name == null || name.isBlank()) return null;
+
+        List<String> candidates = new ArrayList<>();
+        candidates.add(name);
+        if ("grasswalk".equalsIgnoreCase(name)) {
+            candidates.add("level 1 soundtrack");
+        } else if ("mainmenu".equalsIgnoreCase(name)) {
+            candidates.add("main menu soundtrack");
+        } else if ("zombies_coming".equalsIgnoreCase(name)) {
+            candidates.add("the zombies are coming");
+            candidates.add("zombies are coming");
+            candidates.add("zombies arrive");
+            candidates.add("awooga");
+        } else if ("plant".equalsIgnoreCase(name)) {
+            candidates.add("plant placed");
+            candidates.add("place plant");
+            candidates.add("planting");
+            candidates.add("plant_sound");
+        } else if ("pause".equalsIgnoreCase(name)) {
+            candidates.add("menu");
+            candidates.add("menu_open");
+            candidates.add("menu open");
+            candidates.add("open menu");
         }
 
-        try (AudioInputStream raw = AudioSystem.getAudioInputStream(file)) {
-            AudioFormat base = raw.getFormat();
-            AudioFormat pcm = new AudioFormat(
-                    AudioFormat.Encoding.PCM_SIGNED,
-                    base.getSampleRate(),
-                    16,
-                    base.getChannels(),
-                    base.getChannels() * 2,
-                    base.getSampleRate(),
-                    false
-            );
-            try (AudioInputStream decoded = AudioSystem.getAudioInputStream(pcm, raw)) {
-                byte[] bytes = decoded.readAllBytes();
-                SoundData data = new SoundData(pcm, bytes);
-                CACHE.put(key, data);
-                return data;
+        String[] folders = {"sounds/", "audio/", ""};
+        String[] exts = {".mp3", ".wav", ".m4a", ".aac", ".mp4"};
+
+        for (String candidate : candidates) {
+            for (String folder : folders) {
+                File direct = new File(folder + candidate);
+                if (direct.exists() && direct.isFile()) return direct;
+
+                for (String ext : exts) {
+                    File f = new File(folder + candidate + ext);
+                    if (f.exists() && f.isFile()) return f;
+                }
             }
-        } catch (Exception ignored) {
-            return null;
         }
+        return null;
     }
 }
