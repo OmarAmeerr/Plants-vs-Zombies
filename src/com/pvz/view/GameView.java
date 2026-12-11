@@ -72,6 +72,7 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
     private PlantType selectedPlant = null;
     private boolean shovelMode = false;
     private boolean paused = false;
+    private boolean firstZombieAnnounced = false;
 
     // Live alignment state (toggled via F2)
     private boolean hasLawnImage = false;
@@ -97,8 +98,8 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
     private Label endStatusBanner;
     private Label pedestalLabel;
     private Runnable pedestalAction;
-    private double musicLevel = 0.75;
-    private double sfxLevel = SoundManager.isMuted() ? 0.0 : 0.85;
+    private double musicLevel = SoundManager.getMusicVolume();
+    private double sfxLevel = SoundManager.isMuted() ? 0.0 : SoundManager.getSfxVolume();
     private boolean accel3DEnabled = true;
 
     private EntityRenderer renderer;
@@ -726,6 +727,7 @@ private void showGhostPreview(StackPane tile, PlantType type) {
                 224, 131, 138, musicLevel, !usingCustomArtwork,
                 val -> {
                     musicLevel = val;
+                    SoundManager.setMusicVolume(val);
                     if (musicLevel <= 0.02) {
                         SoundManager.pauseMusic();
                     } else if (!paused) {
@@ -739,6 +741,7 @@ private void showGhostPreview(StackPane tile, PlantType type) {
                 224, 159, 138, sfxLevel, !usingCustomArtwork,
                 val -> {
                     sfxLevel = val;
+                    SoundManager.setSfxVolume(val);
                     boolean shouldMute = (sfxLevel <= 0.02);
                     if (shouldMute != SoundManager.isMuted()) {
                         SoundManager.toggleMute();
@@ -1280,8 +1283,12 @@ private void showGhostPreview(StackPane tile, PlantType type) {
         lastFrameNanos = 0;
         if (paused) {
             SoundManager.pauseMusic();
-        } else if (musicLevel > 0.02) {
-            SoundManager.resumeMusic();
+            SoundManager.playSfx("pause");
+        } else {
+            SoundManager.playSfx("points");
+            if (musicLevel > 0.02) {
+                SoundManager.resumeMusic();
+            }
         }
         endStatusBanner.setVisible(false);
         pedestalLabel.setText("Back To Game");
@@ -1336,6 +1343,11 @@ private void showGhostPreview(StackPane tile, PlantType type) {
 
     private void updateHud() {
         WaveManager wm = board.getWaveManager();
+        if (!firstZombieAnnounced && wm.getWaveSpawned() > 0) {
+            firstZombieAnnounced = true;
+            SoundManager.playSfx("zombies_coming");
+        }
+
         sunLabel.setText(String.valueOf(board.getSunBalance()));
         waveProgressBar.setProgress(wm.getProgress());
         waveTextLabel.setText("WAVE " + wm.getCurrentWave() + "/" + wm.getTotalWaves()

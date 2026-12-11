@@ -200,6 +200,7 @@ public class MenuView {
         StackPane.setMargin(toastLabel, new Insets(0, 0, 24, 0));
 
         rootStack.getChildren().addAll(mainCanvas, toastLabel);
+        SoundManager.playMusic("mainmenu");
         return rootStack;
     }
 
