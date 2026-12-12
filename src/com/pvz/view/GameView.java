@@ -26,6 +26,9 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
+import javafx.scene.media.AudioClip;
+import javafx.scene.media.Media;
+import javafx.scene.media.MediaPlayer;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
 import javafx.scene.paint.LinearGradient;
@@ -41,13 +44,17 @@ import javafx.util.Duration;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.net.URI;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -99,6 +106,11 @@ public class GameView {
     private static final double CLICKER_SPAWN_SOUND_CHANCE = 0.25;
     private static final double CLICKER_SOUND_MIN_INTERVAL = 18.0;
 
+    // Cached custom SFX clips & URI lookup maps
+    private static final Map<String, AudioClip> cachedSfxClips = new HashMap<>();
+    private static final Map<String, String> resolvedSfxUris = new HashMap<>();
+    private static final Set<String> searchedSfxKeys = Collections.newSetFromMap(new HashMap<>());
+
     private final MainApp app;
     private final User currentUser;
     private final LevelConfig levelConfig;
@@ -109,6 +121,11 @@ public class GameView {
     private final Map<PlantType, BloomSeedPacket> seedCards = new EnumMap<>(PlantType.class);
     private final StackPane[][] tileCells = new StackPane[GameConstants.ROWS][GameConstants.COLS];
     private final Set<Object> seenClickers = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<Object, Double> trackedPeas = new IdentityHashMap<>();
+    private Method projectileListGetter = null;
+    private Field projectileListField = null;
+    private boolean projectileSourceResolved = false;
+
     private PlantType selectedPlant = null;
     private boolean shovelMode = false;
     private boolean paused = false;
@@ -361,12 +378,134 @@ public class GameView {
                 entityLayer, sunLayer,
                 gx, gy, gw, gh,
                 SUN_COUNTER_CENTER_X, SUN_COUNTER_CENTER_Y,
-                board::collectSun
+                sun -> {
+                    playSunPickupSound();
+                    board.collectSun(sun);
+                }
         );
 
         playfieldPane.getChildren().addAll(gridPane, entityLayer, sunLayer);
         lawnStack.getChildren().add(playfieldPane);
         return lawnStack;
+    }
+
+    private void playSunPickupSound() {
+        playCustomSfx("sun",
+                "sun.mp3", "sun_pickup.mp3", "sun pickup.mp3", "sunpickup.mp3",
+                "sun.wav", "sun_pickup.wav", "sun pickup.wav");
+    }
+
+    public static void playPeashooterShootSound() {
+        playCustomSfx("peashooter shoots",
+                "peashooter shoots.mp3", "peashooter_shoots.mp3", "peashootershoots.mp3",
+                "peashooter_shoot.mp3", "peashooter shoot.mp3", "pea_shoot.mp3", "pea shoot.mp3", "shoot.mp3",
+                "peashooter shoots.wav", "peashooter_shoots.wav");
+    }
+
+    public static void playPeaHitZombieSound() {
+        playCustomSfx("pea hits zombie",
+                "pea hits zombie.mp3", "pea_hits_zombie.mp3", "peahitszombie.mp3",
+                "pea_hit.mp3", "pea hit.mp3", "peahit.mp3",
+                "hit_zombie.mp3", "zombie_hit.mp3", "splat.mp3",
+                "pea hits zombie.wav", "pea_hits_zombie.wav");
+    }
+
+    private static void playCustomSfx(String cacheKey, String... candidateNames) {
+        if (SoundManager.isMuted()) return;
+
+        double vol = SoundManager.getSfxVolume();
+        if (vol <= 0.01) {
+            vol = 0.85;
+        }
+
+        String uri = findCustomSfxUri(cacheKey, candidateNames);
+        if (uri == null) {
+            SoundManager.playSfx(cacheKey);
+            return;
+        }
+
+        try {
+            AudioClip clip = cachedSfxClips.get(cacheKey);
+            if (clip == null) {
+                clip = new AudioClip(uri);
+                cachedSfxClips.put(cacheKey, clip);
+            }
+            clip.play(vol);
+        } catch (Exception clipErr) {
+            try {
+                final double playVol = vol;
+                Media media = new Media(uri);
+                MediaPlayer player = new MediaPlayer(media);
+                player.setVolume(playVol);
+                player.setOnEndOfMedia(player::dispose);
+                player.play();
+            } catch (Exception mediaErr) {
+                System.err.println("[CustomSfx] Failed to play " + uri + " -> " + mediaErr.getMessage());
+            }
+        }
+    }
+
+    private static String findCustomSfxUri(String cacheKey, String... names) {
+        if (searchedSfxKeys.contains(cacheKey)) {
+            return resolvedSfxUris.get(cacheKey);
+        }
+        searchedSfxKeys.add(cacheKey);
+
+        List<File> searchDirs = new ArrayList<>();
+        try {
+            URI codeUri = GameView.class.getProtectionDomain().getCodeSource().getLocation().toURI();
+            File cursor = new File(codeUri);
+            for (int i = 0; i < 4 && cursor != null; i++) {
+                for (String sub : new String[]{"sounds", "audio", "sfx", "music", "images"}) {
+                    File dir = new File(cursor, sub);
+                    if (dir.exists() && dir.isDirectory() && !searchDirs.contains(dir)) {
+                        searchDirs.add(dir);
+                    }
+                }
+                cursor = cursor.getParentFile();
+            }
+        } catch (Exception ignored) {
+        }
+
+        String[] folders = {
+                "sounds", "audio", "sfx", "music", "data", "assets", "images",
+                "src/sounds", "src/audio", "src/main/resources/sounds", "resources/sounds"
+        };
+        for (String folder : folders) {
+            File dir = new File(folder);
+            if (dir.exists() && dir.isDirectory() && !searchDirs.contains(dir)) {
+                searchDirs.add(dir);
+            }
+        }
+        searchDirs.add(new File("."));
+
+        for (File dir : searchDirs) {
+            for (String name : names) {
+                File f = new File(dir, name);
+                if (f.exists() && f.isFile()) {
+                    String uri = f.toURI().toString();
+                    resolvedSfxUris.put(cacheKey, uri);
+                    System.out.println("[CustomSfx] Loaded '" + cacheKey + "' from: " + f.getAbsolutePath());
+                    return uri;
+                }
+            }
+        }
+
+        for (String name : names) {
+            for (String prefix : new String[]{"/sounds/", "/audio/", "/sfx/", "/images/", "/"}) {
+                URL url = GameView.class.getResource(prefix + name);
+                if (url != null) {
+                    String uri = url.toExternalForm();
+                    resolvedSfxUris.put(cacheKey, uri);
+                    System.out.println("[CustomSfx] Loaded resource '" + cacheKey + "': " + uri);
+                    return uri;
+                }
+            }
+        }
+
+        System.err.println("[CustomSfx] File not found for '" + cacheKey + "' (expected in sounds/: "
+                + Arrays.toString(names) + ")");
+        return null;
     }
 
     private Image loadLawnImage(String mapKey) {
@@ -1829,6 +1968,7 @@ public class GameView {
                 board.update(dt);
                 renderer.render(board);
                 updateHud();
+                updatePeaAudio();
                 updateClickerAudio(dt);
 
                 int announcedWave = board.getWaveManager().consumeWaveAnnouncement();
@@ -1845,6 +1985,132 @@ public class GameView {
             }
         };
         gameLoop.start();
+    }
+
+    private void updatePeaAudio() {
+        List<?> projectiles = getBoardProjectiles();
+        if (projectiles == null) return;
+
+        Set<Object> currentFrameSet = Collections.newSetFromMap(new IdentityHashMap<>());
+        boolean shootPlayedThisFrame = false;
+
+        for (Object proj : projectiles) {
+            if (proj == null) continue;
+            currentFrameSet.add(proj);
+            double x = extractProjectileX(proj);
+
+            if (!trackedPeas.containsKey(proj)) {
+                if (!shootPlayedThisFrame) {
+                    playPeashooterShootSound();
+                    shootPlayedThisFrame = true;
+                }
+            }
+            trackedPeas.put(proj, x);
+        }
+
+        boolean hitPlayedThisFrame = false;
+        for (Map.Entry<Object, Double> entry : new ArrayList<>(trackedPeas.entrySet())) {
+            Object proj = entry.getKey();
+            if (!currentFrameSet.contains(proj)) {
+                double lastX = entry.getValue();
+                boolean hitOnLawn = Double.isNaN(lastX)
+                        || ((lastX <= 15.0)
+                        ? (lastX < GameConstants.COLS - 0.15)
+                        : (lastX < GameConstants.WINDOW_WIDTH - 15.0));
+                if (hitOnLawn && !hitPlayedThisFrame) {
+                    playPeaHitZombieSound();
+                    hitPlayedThisFrame = true;
+                }
+                trackedPeas.remove(proj);
+            }
+        }
+    }
+
+    private List<?> getBoardProjectiles() {
+        if (!projectileSourceResolved) {
+            projectileSourceResolved = true;
+            Class<?> boardClass = board.getClass();
+
+            for (String methodName : new String[]{
+                    "getProjectiles", "getPeas", "getBullets", "getShots",
+                    "getActiveProjectiles", "getActivePeas"
+            }) {
+                try {
+                    projectileListGetter = boardClass.getMethod(methodName);
+                    break;
+                } catch (NoSuchMethodException ignored) {
+                }
+            }
+
+            if (projectileListGetter == null) {
+                for (Method m : boardClass.getDeclaredMethods()) {
+                    if (m.getParameterCount() == 0 && List.class.isAssignableFrom(m.getReturnType())) {
+                        String lower = m.getName().toLowerCase(Locale.ROOT);
+                        if (lower.contains("pea") || lower.contains("proj") || lower.contains("bullet") || lower.contains("shot")) {
+                            m.setAccessible(true);
+                            projectileListGetter = m;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (projectileListGetter == null) {
+                for (Field f : boardClass.getDeclaredFields()) {
+                    if (List.class.isAssignableFrom(f.getType())) {
+                        String lower = f.getName().toLowerCase(Locale.ROOT);
+                        if (lower.contains("pea") || lower.contains("proj") || lower.contains("bullet") || lower.contains("shot")) {
+                            f.setAccessible(true);
+                            projectileListField = f;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (projectileListGetter == null && projectileListField == null) {
+                System.err.println("[PeaAudio] Could not find projectile list on GameBoard.");
+            }
+        }
+
+        try {
+            Object res = null;
+            if (projectileListGetter != null) {
+                res = projectileListGetter.invoke(board);
+            } else if (projectileListField != null) {
+                res = projectileListField.get(board);
+            }
+            if (res instanceof List<?>) {
+                return (List<?>) res;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private double extractProjectileX(Object proj) {
+        Class<?> cls = proj.getClass();
+        for (String getter : new String[]{"getX", "getCol", "getPosX", "getPositionX"}) {
+            try {
+                Object val = cls.getMethod(getter).invoke(proj);
+                if (val instanceof Number) {
+                    return ((Number) val).doubleValue();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        for (String fieldName : new String[]{"x", "col", "posX"}) {
+            try {
+                Field f = cls.getDeclaredField(fieldName);
+                f.setAccessible(true);
+                Object val = f.get(proj);
+                if (val instanceof Number) {
+                    return ((Number) val).doubleValue();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return Double.NaN;
     }
 
     private void updateClickerAudio(double dt) {
