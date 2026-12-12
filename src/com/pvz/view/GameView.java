@@ -39,48 +39,91 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class GameView {
-    // Main-game zoomed camera crop: crops out house props on left and asphalt road on right
+    // Chapter 1 camera crop: crops out house props on left and asphalt road on right
     private static final double CAM_CROP_X = 0.1414;
     private static final double CAM_CROP_Y = 0.0167;
     private static final double CAM_CROP_W = 0.6105;
     private static final double CAM_CROP_H = 0.9823;
 
-    // 5x9 checkerboard grass bounds as fractions of WINDOW_WIDTH / WINDOW_HEIGHT.
-    // Press F2 in-game to show the red grid, align with Arrow/WASD keys, then copy the printed ratios here.
-private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
+    // Chapter 2 camera crop: frames Firefly house wall, fence, right stone curb & bottom Firefly/FEDRA wall
+    private static final double CAM2_CROP_X = 0.0480;
+    private static final double CAM2_CROP_Y = 0.0755;
+    private static final double CAM2_CROP_W = 0.7318;
+    private static final double CAM2_CROP_H = 0.8984;
+
+    // Chapter 1 (lawn.png) 5x9 checkerboard grass bounds
+    private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
     private static final double DEFAULT_GRASS_Y_RATIO = 0.2490;
     private static final double DEFAULT_GRASS_W_RATIO = 0.8710;
     private static final double DEFAULT_GRASS_H_RATIO = 0.6650;
 
+    // Chapter 2 (lawn2.png) calibrated 5x9 checkerboard grass bounds matching CAM2_CROP
+    private static final double CH2_GRASS_X_RATIO = 0.0758;
+    private static final double CH2_GRASS_Y_RATIO = 0.1998;
+    private static final double CH2_GRASS_W_RATIO = 0.8664;
+    private static final double CH2_GRASS_H_RATIO = 0.6848;
+
     private static final double SUN_COUNTER_CENTER_X = 55.0;
     private static final double SUN_COUNTER_CENTER_Y = 49.0;
+
+    // Bloom & Doom Seed Packet dimensions (matches 832x1187 aspect ratio)
+    private static final double SEED_CARD_W = 60.0;
+    private static final double SEED_CARD_H = 85.0;
+
+    // PvZ Wave Progress Meter dimensions
+    private static final double WAVE_BAR_W = 246.0;
+    private static final double WAVE_BAR_H = 26.0;
+    private static final double WAVE_TRACK_LEFT = 10.0;
+    private static final double WAVE_TRACK_RIGHT = WAVE_BAR_W - 10.0;
+    private static final double WAVE_TRACK_W = WAVE_TRACK_RIGHT - WAVE_TRACK_LEFT;
+    private static final double WAVE_HEAD_SIZE = 36.0;
+
+    // Clicker zombie audio pacing (capped at 1 to 4 times per level)
+    private static final double CLICKER_SPAWN_SOUND_CHANCE = 0.25;
+    private static final double CLICKER_SOUND_MIN_INTERVAL = 18.0;
 
     private final MainApp app;
     private final User currentUser;
     private final LevelConfig levelConfig;
     private final GameBoard board;
     private final String pvzFontFamily;
+    private final int maxClickerSoundsThisLevel;
 
-    private final Map<PlantType, SeedCardView> seedCards = new EnumMap<>(PlantType.class);
+    private final Map<PlantType, BloomSeedPacket> seedCards = new EnumMap<>(PlantType.class);
     private final StackPane[][] tileCells = new StackPane[GameConstants.ROWS][GameConstants.COLS];
+    private final Set<Object> seenClickers = Collections.newSetFromMap(new IdentityHashMap<>());
     private PlantType selectedPlant = null;
     private boolean shovelMode = false;
     private boolean paused = false;
     private boolean firstZombieAnnounced = false;
+    private boolean firstClickerHeard = false;
+    private int clickerSoundsPlayed = 0;
+    private double clickerSoundCooldown = 0.0;
 
     // Live alignment state (toggled via F2)
     private boolean hasLawnImage = false;
     private boolean debugGridVisible = false;
-    private double grassXRatio = DEFAULT_GRASS_X_RATIO;
-    private double grassYRatio = DEFAULT_GRASS_Y_RATIO;
-    private double grassWRatio = DEFAULT_GRASS_W_RATIO;
-    private double grassHRatio = DEFAULT_GRASS_H_RATIO;
+    private double grassXRatio;
+    private double grassYRatio;
+    private double grassWRatio;
+    private double grassHRatio;
     private double currentGrassW;
     private double currentGrassH;
 
@@ -88,8 +131,8 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
     private GridPane gridPane;
     private Label debugReadoutLabel;
     private Label sunLabel;
-    private ProgressBar waveProgressBar;
-    private Label waveTextLabel;
+    private Rectangle waveFillRect;
+    private Node waveHeadNode;
     private ToggleButton shovelButton;
     private Label bannerLabel;
 
@@ -98,6 +141,7 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
     private Label endStatusBanner;
     private Label pedestalLabel;
     private Runnable pedestalAction;
+    private boolean usingCustomModalArtwork = false;
     private double musicLevel = SoundManager.getMusicVolume();
     private double sfxLevel = SoundManager.isMuted() ? 0.0 : SoundManager.getSfxVolume();
     private boolean accel3DEnabled = true;
@@ -109,15 +153,24 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
     public GameView(MainApp app, User currentUser, LevelConfig levelConfig) {
         this.app = app;
         this.currentUser = currentUser;
-        this.levelConfig = levelConfig;
-        this.board = new GameBoard(levelConfig);
+        this.levelConfig = (levelConfig != null) ? levelConfig : LevelConfig.forUser(currentUser);
+        this.board = new GameBoard(this.levelConfig);
         this.pvzFontFamily = resolvePvzFontFamily();
+        this.maxClickerSoundsThisLevel = ThreadLocalRandom.current().nextInt(1, 5);
+
+        boolean isChapter2 = this.levelConfig.getChapter() >= 2;
+        this.grassXRatio = isChapter2 ? CH2_GRASS_X_RATIO : DEFAULT_GRASS_X_RATIO;
+        this.grassYRatio = isChapter2 ? CH2_GRASS_Y_RATIO : DEFAULT_GRASS_Y_RATIO;
+        this.grassWRatio = isChapter2 ? CH2_GRASS_W_RATIO : DEFAULT_GRASS_W_RATIO;
+        this.grassHRatio = isChapter2 ? CH2_GRASS_H_RATIO : DEFAULT_GRASS_H_RATIO;
     }
 
     public Parent createView() {
         root = new StackPane();
         root.setPrefSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
-        root.setStyle("-fx-background-color: #0e240e;");
+        root.setStyle(levelConfig.getChapter() >= 2
+                ? "-fx-background-color: #0b121c;"
+                : "-fx-background-color: #0e240e;");
         root.setFocusTraversable(true);
 
         root.setOnMousePressed(e -> {
@@ -169,7 +222,7 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
 
         root.getChildren().add(viewport);
 
-        SoundManager.playMusic("grasswalk");
+        SoundManager.playMusic(levelConfig.getMusicKey());
         playReadySetPlantBanner();
         startLoop();
         return root;
@@ -218,17 +271,22 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
         lawnStack.setPrefSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
         lawnStack.setMaxSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
 
-        Image lawnImg = AssetManager.getImage("lawn");
+        Image lawnImg = loadLawnImage(levelConfig.getMapImageKey());
         hasLawnImage = (lawnImg != null);
         if (hasLawnImage) {
             ImageView bgView = new ImageView(lawnImg);
             double imgW = lawnImg.getWidth();
             double imgH = lawnImg.getHeight();
+            boolean isChapter2 = levelConfig.getChapter() >= 2;
+            double cropX = isChapter2 ? CAM2_CROP_X : CAM_CROP_X;
+            double cropY = isChapter2 ? CAM2_CROP_Y : CAM_CROP_Y;
+            double cropW = isChapter2 ? CAM2_CROP_W : CAM_CROP_W;
+            double cropH = isChapter2 ? CAM2_CROP_H : CAM_CROP_H;
             bgView.setViewport(new Rectangle2D(
-                    imgW * CAM_CROP_X,
-                    imgH * CAM_CROP_Y,
-                    imgW * CAM_CROP_W,
-                    imgH * CAM_CROP_H
+                    imgW * cropX,
+                    imgH * cropY,
+                    imgW * cropW,
+                    imgH * cropH
             ));
             bgView.setFitWidth(GameConstants.WINDOW_WIDTH);
             bgView.setFitHeight(GameConstants.WINDOW_HEIGHT);
@@ -309,6 +367,97 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
         playfieldPane.getChildren().addAll(gridPane, entityLayer, sunLayer);
         lawnStack.getChildren().add(playfieldPane);
         return lawnStack;
+    }
+
+    private Image loadLawnImage(String mapKey) {
+        Image defaultLawn = AssetManager.getImage("lawn");
+
+        if (mapKey != null && !mapKey.isEmpty() && !"lawn".equalsIgnoreCase(mapKey)) {
+            Image registered = AssetManager.getImage(mapKey);
+            if (registered != null && !registered.isError() && registered.getWidth() > 0) {
+                return registered;
+            }
+
+            List<File> searchDirs = new ArrayList<>();
+            try {
+                URI codeUri = GameView.class.getProtectionDomain().getCodeSource().getLocation().toURI();
+                File cursor = new File(codeUri);
+                for (int i = 0; i < 4 && cursor != null; i++) {
+                    File imgDir = new File(cursor, "images");
+                    if (imgDir.exists() && imgDir.isDirectory() && !searchDirs.contains(imgDir)) {
+                        searchDirs.add(imgDir);
+                    }
+                    cursor = cursor.getParentFile();
+                }
+            } catch (Exception ignored) {
+            }
+
+            if (defaultLawn != null && defaultLawn.getUrl() != null) {
+                try {
+                    File lawnFile = new File(new URI(defaultLawn.getUrl()));
+                    File parent = lawnFile.getParentFile();
+                    if (parent != null && !searchDirs.contains(parent)) {
+                        searchDirs.add(parent);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            searchDirs.add(new File("images"));
+
+            String keyLower = mapKey.toLowerCase(Locale.ROOT);
+            for (File dir : searchDirs) {
+                if (dir == null || !dir.exists() || !dir.isDirectory()) continue;
+                File[] matches = dir.listFiles((d, name) -> {
+                    String lower = name.toLowerCase(Locale.ROOT);
+                    return lower.contains(keyLower) || lower.contains("lawn2");
+                });
+                if (matches == null) continue;
+
+                for (File f : matches) {
+                    try (FileInputStream fis = new FileInputStream(f)) {
+                        Image img = new Image(fis);
+                        if (!img.isError() && img.getWidth() > 0) {
+                            System.out.println("[Chapter 2 Map Loaded] " + f.getAbsolutePath());
+                            return img;
+                        }
+                        String reason = (img.getException() != null) ? img.getException().getMessage() : "unknown decode error";
+                        System.err.println("[Chapter 2 Map Decode Error] " + f.getAbsolutePath()
+                                + " (" + inspectImageHeader(f) + ") -> " + reason);
+                    } catch (Exception ex) {
+                        System.err.println("[Chapter 2 Map IO Error] " + f.getAbsolutePath() + " -> " + ex.getMessage());
+                    }
+                }
+                System.err.println("[Chapter 2 Debug] Files in " + dir.getAbsolutePath() + ": "
+                        + Arrays.toString(dir.list()));
+            }
+        }
+
+        if (defaultLawn != null) return defaultLawn;
+
+        File f = new File("images/lawn.png");
+        return f.exists() ? new Image(f.toURI().toString()) : null;
+    }
+
+    private String inspectImageHeader(File f) {
+        try (FileInputStream fis = new FileInputStream(f)) {
+            byte[] header = new byte[12];
+            int read = fis.read(header);
+            if (read >= 12) {
+                String riff = new String(header, 0, 4, StandardCharsets.US_ASCII);
+                String webp = new String(header, 8, 4, StandardCharsets.US_ASCII);
+                if ("RIFF".equals(riff) && "WEBP".equals(webp)) {
+                    return "WebP container - open in MS Paint and Save As PNG";
+                }
+            }
+            if (read >= 4 && (header[0] & 0xFF) == 0x89 && header[1] == 'P' && header[2] == 'N' && header[3] == 'G') {
+                return "PNG header";
+            }
+            if (read >= 3 && (header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8) {
+                return "JPEG header";
+            }
+        } catch (Exception ignored) {
+        }
+        return "unrecognized header";
     }
 
     private double computeGrassX() {
@@ -392,17 +541,17 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
                 + "-fx-background-radius: 10; -fx-border-color: #3d1e06; -fx-border-width: 3; -fx-border-radius: 10;"
                 + "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 10, 0, 0, 4);");
 
-        VBox sunBox = new VBox(1);
+        VBox sunBox = new VBox(2);
         sunBox.setAlignment(Pos.CENTER);
-        sunBox.setPrefSize(66, 76);
+        sunBox.setPrefSize(66, SEED_CARD_H);
         sunBox.setStyle("-fx-background-color: #f7ecd5; -fx-background-radius: 6;"
                 + "-fx-border-color: #5c3a21; -fx-border-width: 2; -fx-border-radius: 6;");
 
         Image sunImg = AssetManager.getImage("sun");
         if (sunImg != null) {
             ImageView sunIcon = new ImageView(sunImg);
-            sunIcon.setFitWidth(38);
-            sunIcon.setFitHeight(38);
+            sunIcon.setFitWidth(40);
+            sunIcon.setFitHeight(40);
             sunIcon.setPreserveRatio(true);
             sunBox.getChildren().add(sunIcon);
         } else {
@@ -417,8 +566,9 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
         sunBox.getChildren().add(sunLabel);
         seedBankTray.getChildren().add(sunBox);
 
+        Image packetTemplate = loadSeedCardTemplate();
         for (PlantType type : PlantType.values()) {
-            SeedCardView card = new SeedCardView(type);
+            BloomSeedPacket card = new BloomSeedPacket(type, packetTemplate);
             card.setOnMouseClicked(e -> {
                 if (e.getButton() == MouseButton.PRIMARY) {
                     selectPlant(type);
@@ -429,7 +579,7 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
         }
 
         shovelButton = new ToggleButton();
-        shovelButton.setPrefSize(68, 72);
+        shovelButton.setPrefSize(68, 78);
         Image shovelImg = AssetManager.getImage("shovel");
         if (shovelImg != null) {
             ImageView shovelIcon = new ImageView(shovelImg);
@@ -454,26 +604,355 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
         menuButton.setLayoutX(GameConstants.WINDOW_WIDTH - 154);
         menuButton.setLayoutY(8);
 
-        // 3. Floating Bottom-Right Wave Progress Meter
-        HBox waveBox = new HBox(8);
-        waveBox.setAlignment(Pos.CENTER_RIGHT);
-        waveBox.setPadding(new Insets(5, 12, 5, 12));
-        waveBox.setLayoutX(GameConstants.WINDOW_WIDTH - 330);
-        waveBox.setLayoutY(GameConstants.WINDOW_HEIGHT - 56);
-        waveBox.setStyle("-fx-background-color: rgba(28, 25, 23, 0.80); -fx-background-radius: 10;"
-                + "-fx-border-color: #78350f; -fx-border-width: 2; -fx-border-radius: 10;");
+        // 3. Floating Bottom-Right PvZ Wave Progress Meter
+        Pane waveMeter = buildPvzWaveMeter();
+        waveMeter.setLayoutX(GameConstants.WINDOW_WIDTH - WAVE_BAR_W - 24);
+        waveMeter.setLayoutY(GameConstants.WINDOW_HEIGHT - WAVE_BAR_H - 16);
 
-        waveTextLabel = new Label("WAVE 1/3");
-        waveTextLabel.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #fef3c7;");
-
-        waveProgressBar = new ProgressBar(0);
-        waveProgressBar.setPrefWidth(135);
-        waveProgressBar.setStyle("-fx-accent: #84cc16;");
-
-        waveBox.getChildren().addAll(waveTextLabel, waveProgressBar);
-
-        hudPane.getChildren().addAll(topLeftCluster, menuButton, waveBox);
+        hudPane.getChildren().addAll(topLeftCluster, menuButton, waveMeter);
         return hudPane;
+    }
+
+    private Image loadSeedCardTemplate() {
+        String[] keys = {"seed_card", "seed_packet", "card"};
+        for (String key : keys) {
+            Image img = AssetManager.getImage(key);
+            if (img != null && !img.isError() && img.getWidth() > 0) {
+                return img;
+            }
+        }
+
+        String[] resPaths = {
+                "/seed_card.jpeg", "/seed_card.jpg", "/seed_card.png",
+                "/images/seed_card.jpeg", "/images/seed_card.jpg", "/images/seed_card.png"
+        };
+        for (String res : resPaths) {
+            try (InputStream is = GameView.class.getResourceAsStream(res)) {
+                if (is != null) {
+                    Image img = new Image(is);
+                    if (!img.isError() && img.getWidth() > 0) {
+                        return img;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        String[] filePaths = {
+                "images/seed_card.jpeg", "images/seed_card.jpg", "images/seed_card.png",
+                "src/images/seed_card.jpeg", "src/main/resources/images/seed_card.jpeg"
+        };
+        for (String path : filePaths) {
+            File f = new File(path);
+            if (f.exists()) {
+                try (FileInputStream fis = new FileInputStream(f)) {
+                    Image img = new Image(fis);
+                    if (!img.isError() && img.getWidth() > 0) {
+                        return img;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private static class BloomSeedPacket extends StackPane {
+        private final PlantType plantType;
+        private final Label costLabel;
+        private final Rectangle dimOverlay;
+        private final Rectangle cooldownCurtain;
+        private final Rectangle selectionBorder;
+        private final ColorAdjust hoverAdjust = new ColorAdjust();
+
+        private boolean selected = false;
+        private boolean affordable = true;
+        private boolean onCooldown = false;
+        private double maxCooldownSeen = 0.0;
+
+        BloomSeedPacket(PlantType plantType, Image templateImg) {
+            this.plantType = plantType;
+
+            setPrefSize(SEED_CARD_W, SEED_CARD_H);
+            setMinSize(SEED_CARD_W, SEED_CARD_H);
+            setMaxSize(SEED_CARD_W, SEED_CARD_H);
+            setCursor(Cursor.HAND);
+
+            Rectangle clip = new Rectangle(SEED_CARD_W, SEED_CARD_H);
+            clip.setArcWidth(8);
+            clip.setArcHeight(8);
+            setClip(clip);
+
+            Pane cardCanvas = new Pane();
+            cardCanvas.setPrefSize(SEED_CARD_W, SEED_CARD_H);
+            cardCanvas.setMinSize(SEED_CARD_W, SEED_CARD_H);
+            cardCanvas.setMaxSize(SEED_CARD_W, SEED_CARD_H);
+
+            if (templateImg != null) {
+                ImageView bgView = new ImageView(templateImg);
+                bgView.setFitWidth(SEED_CARD_W);
+                bgView.setFitHeight(SEED_CARD_H);
+                bgView.setPreserveRatio(false);
+                bgView.setSmooth(true);
+                cardCanvas.getChildren().add(bgView);
+            } else {
+                Rectangle fallbackBg = new Rectangle(0, 0, SEED_CARD_W, SEED_CARD_H);
+                fallbackBg.setFill(Color.web("#f3eedc"));
+                fallbackBg.setStroke(Color.web("#4b6036"));
+                fallbackBg.setStrokeWidth(2);
+                cardCanvas.getChildren().add(fallbackBg);
+            }
+
+            // Plant sprite centered inside the green hill frame
+            double frameX = SEED_CARD_W * 0.065;
+            double frameY = SEED_CARD_H * 0.125;
+            double frameW = SEED_CARD_W * 0.870;
+            double frameH = SEED_CARD_H * 0.625;
+
+            StackPane plantSlot = new StackPane();
+            plantSlot.setLayoutX(frameX);
+            plantSlot.setLayoutY(frameY);
+            plantSlot.setPrefSize(frameW, frameH);
+            plantSlot.setAlignment(Pos.CENTER);
+
+            Image plantImg = AssetManager.getImage(plantType.name().toLowerCase(Locale.ROOT));
+            if (plantImg != null) {
+                ImageView plantView = new ImageView(plantImg);
+                String upper = plantType.name().toUpperCase(Locale.ROOT);
+                double scale = upper.contains("WALLNUT") ? 0.78 : (upper.contains("PEASHOOTER") ? 0.82 : 0.85);
+                plantView.setFitWidth(frameW * scale);
+                plantView.setFitHeight(frameH * scale);
+                plantView.setPreserveRatio(true);
+                plantView.setSmooth(true);
+                plantView.setEffect(new DropShadow(3, 0, 1.5, Color.rgb(0, 0, 0, 0.35)));
+                plantSlot.getChildren().add(plantView);
+            }
+            cardCanvas.getChildren().add(plantSlot);
+
+            // Sun cost centered inside the bottom-left cream box beside the sun icon
+            StackPane costBox = new StackPane();
+            costBox.setLayoutX(SEED_CARD_W * 0.06);
+            costBox.setLayoutY(SEED_CARD_H * 0.79);
+            costBox.setPrefSize(SEED_CARD_W * 0.57, SEED_CARD_H * 0.17);
+            costBox.setAlignment(Pos.CENTER);
+
+            costLabel = new Label(String.valueOf(plantType.getCost()));
+            costLabel.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 12.0));
+            costLabel.setTextFill(Color.web("#1c1917"));
+            costBox.getChildren().add(costLabel);
+            cardCanvas.getChildren().add(costBox);
+
+            dimOverlay = new Rectangle(SEED_CARD_W, SEED_CARD_H, Color.rgb(12, 14, 18, 0.46));
+            dimOverlay.setVisible(false);
+            dimOverlay.setMouseTransparent(true);
+
+            cooldownCurtain = new Rectangle(SEED_CARD_W, 0, Color.rgb(0, 0, 0, 0.52));
+            cooldownCurtain.setVisible(false);
+            cooldownCurtain.setMouseTransparent(true);
+
+            selectionBorder = new Rectangle(1.25, 1.25, SEED_CARD_W - 2.5, SEED_CARD_H - 2.5);
+            selectionBorder.setArcWidth(8);
+            selectionBorder.setArcHeight(8);
+            selectionBorder.setFill(Color.TRANSPARENT);
+            selectionBorder.setStroke(Color.web("#facc15"));
+            selectionBorder.setStrokeWidth(2.5);
+            selectionBorder.setVisible(false);
+            selectionBorder.setMouseTransparent(true);
+
+            cardCanvas.getChildren().addAll(dimOverlay, cooldownCurtain, selectionBorder);
+            cardCanvas.setEffect(hoverAdjust);
+            getChildren().add(cardCanvas);
+
+            setOnMouseEntered(e -> {
+                if (affordable && !onCooldown) {
+                    hoverAdjust.setBrightness(0.10);
+                }
+            });
+            setOnMouseExited(e -> hoverAdjust.setBrightness(0.0));
+        }
+
+        void setSelected(boolean selected) {
+            this.selected = selected;
+            selectionBorder.setVisible(selected);
+            setTranslateY(selected ? -3.0 : 0.0);
+            setEffect(selected ? new DropShadow(10, Color.web("#facc15")) : null);
+        }
+
+        boolean isSelected() {
+            return selected;
+        }
+
+        void updateState(int sunBalance, double cooldownRemaining) {
+            affordable = sunBalance >= plantType.getCost();
+            onCooldown = cooldownRemaining > 0.001;
+
+            if (onCooldown) {
+                if (cooldownRemaining > maxCooldownSeen) {
+                    maxCooldownSeen = cooldownRemaining;
+                }
+                double ratio = (maxCooldownSeen > 0.0)
+                        ? Math.max(0.0, Math.min(1.0, cooldownRemaining / maxCooldownSeen))
+                        : 0.0;
+                cooldownCurtain.setHeight(SEED_CARD_H * ratio);
+                cooldownCurtain.setVisible(true);
+            } else {
+                maxCooldownSeen = 0.0;
+                cooldownCurtain.setHeight(0.0);
+                cooldownCurtain.setVisible(false);
+            }
+
+            dimOverlay.setVisible(!affordable || onCooldown);
+            costLabel.setTextFill(affordable ? Color.web("#1c1917") : Color.web("#dc2626"));
+
+            if ((!affordable || onCooldown) && selected) {
+                setSelected(false);
+            }
+        }
+    }
+
+    private Pane buildPvzWaveMeter() {
+        Pane meterPane = new Pane();
+        meterPane.setPrefSize(WAVE_BAR_W, WAVE_BAR_H);
+        meterPane.setMouseTransparent(true);
+
+        Rectangle trough = new Rectangle(4, 3, WAVE_BAR_W - 8, WAVE_BAR_H - 6);
+        trough.setArcWidth(14);
+        trough.setArcHeight(14);
+        trough.setFill(Color.rgb(22, 20, 14, 0.88));
+        trough.setStroke(Color.web("#4d4430"));
+        trough.setStrokeWidth(3.0);
+        trough.setEffect(new DropShadow(8, 0, 2, Color.rgb(0, 0, 0, 0.75)));
+
+        waveFillRect = new Rectangle(0, WAVE_BAR_H - 10);
+        waveFillRect.setLayoutX(WAVE_TRACK_RIGHT);
+        waveFillRect.setLayoutY(5);
+        waveFillRect.setArcWidth(4);
+        waveFillRect.setArcHeight(4);
+        waveFillRect.setFill(new LinearGradient(
+                0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
+                new Stop(0.0, Color.web("#2ec928")),
+                new Stop(0.28, Color.web("#b8ff5c")),
+                new Stop(0.50, Color.web("#ffff99")),
+                new Stop(0.75, Color.web("#45e03e")),
+                new Stop(1.0, Color.web("#189c1e"))
+        ));
+
+        Node frameNode = buildWaveFrameOverlay();
+
+        waveHeadNode = buildWaveZombieHead();
+        waveHeadNode.setLayoutY((WAVE_BAR_H - WAVE_HEAD_SIZE) * 0.5);
+
+        meterPane.getChildren().addAll(trough, waveFillRect, frameNode, waveHeadNode);
+        updateWaveMeter(0.0);
+        return meterPane;
+    }
+
+    private Node buildWaveFrameOverlay() {
+        Image rawFrame = loadWaveAsset(
+                new String[]{"wave_frame", "progress_bar", "wave_bar"},
+                new String[]{"images/wave_frame.jpg", "images/wave_frame.png", "images/progress_bar.jpg", "images/progress_bar.png"}
+        );
+        if (rawFrame != null) {
+            Image cleanFrame = cropTransparentMargins(stripAllBlackPixels(rawFrame, 0.045));
+            ImageView frameView = new ImageView(cleanFrame);
+            frameView.setFitWidth(WAVE_BAR_W);
+            frameView.setFitHeight(WAVE_BAR_H);
+            frameView.setPreserveRatio(false);
+            frameView.setSmooth(true);
+            return frameView;
+        }
+
+        Pane fallback = new Pane();
+        fallback.setPrefSize(WAVE_BAR_W, WAVE_BAR_H);
+
+        Rectangle border = new Rectangle(1, 1, WAVE_BAR_W - 2, WAVE_BAR_H - 2);
+        border.setArcWidth(16);
+        border.setArcHeight(16);
+        border.setFill(Color.TRANSPARENT);
+        border.setStroke(Color.web("#6b6248"));
+        border.setStrokeWidth(3.5);
+
+        Rectangle pole = new Rectangle(11, 4, 2.5, WAVE_BAR_H - 7);
+        pole.setFill(Color.web("#a8a29e"));
+
+        Polygon flag = new Polygon(13.5, 5.0, 29.0, 6.5, 28.0, 16.0, 13.5, 14.5);
+        flag.setFill(Color.web("#dc2626"));
+        flag.setStroke(Color.web("#7f1d1d"));
+        flag.setStrokeWidth(1.0);
+
+        fallback.getChildren().addAll(border, pole, flag);
+        return fallback;
+    }
+
+    private Node buildWaveZombieHead() {
+        Image rawHead = loadWaveAsset(
+                new String[]{"wave_head", "zombie_head", "head"},
+                new String[]{"images/wave_head.jpg", "images/wave_head.png", "images/zombie_head.jpg", "images/zombie_head.png"}
+        );
+        if (rawHead != null) {
+            Image cleanHead = cropTransparentMargins(stripBlackBackground(rawHead));
+            ImageView headView = new ImageView(cleanHead);
+            headView.setFitWidth(WAVE_HEAD_SIZE);
+            headView.setFitHeight(WAVE_HEAD_SIZE);
+            headView.setPreserveRatio(true);
+            headView.setSmooth(true);
+            headView.setEffect(new DropShadow(5, 0, 2, Color.rgb(0, 0, 0, 0.85)));
+            return headView;
+        }
+
+        StackPane fallbackHead = new StackPane();
+        fallbackHead.setPrefSize(WAVE_HEAD_SIZE, WAVE_HEAD_SIZE);
+        Circle skull = new Circle(13, Color.web("#8fa389"));
+        skull.setStroke(Color.web("#1c241b"));
+        skull.setStrokeWidth(2.0);
+        fallbackHead.getChildren().add(skull);
+        return fallbackHead;
+    }
+
+    private Image loadWaveAsset(String[] assetKeys, String[] filePaths) {
+        for (String key : assetKeys) {
+            Image img = AssetManager.getImage(key);
+            if (img != null) return img;
+        }
+        for (String path : filePaths) {
+            File f = new File(path);
+            if (f.exists()) {
+                return new Image(f.toURI().toString());
+            }
+        }
+        return null;
+    }
+
+    private WritableImage stripAllBlackPixels(Image src, double threshold) {
+        int w = (int) src.getWidth();
+        int h = (int) src.getHeight();
+        PixelReader reader = src.getPixelReader();
+        WritableImage out = new WritableImage(w, h);
+        if (reader == null || w <= 0 || h <= 0) return out;
+
+        PixelWriter writer = out.getPixelWriter();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                Color c = reader.getColor(x, y);
+                if (c.getOpacity() < 0.1 || (c.getRed() < threshold && c.getGreen() < threshold && c.getBlue() < threshold)) {
+                    writer.setColor(x, y, Color.TRANSPARENT);
+                } else {
+                    writer.setColor(x, y, c);
+                }
+            }
+        }
+        return out;
+    }
+
+    private void updateWaveMeter(double progress) {
+        if (waveFillRect == null || waveHeadNode == null) return;
+        double clamped = Math.max(0.0, Math.min(1.0, progress));
+        double fillW = clamped * WAVE_TRACK_W;
+        double frontX = WAVE_TRACK_RIGHT - fillW;
+
+        waveFillRect.setWidth(fillW);
+        waveFillRect.setLayoutX(frontX);
+        waveHeadNode.setLayoutX(frontX - (WAVE_HEAD_SIZE * 0.5));
     }
 
     private Node buildStoneMenuButton() {
@@ -639,7 +1118,7 @@ private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
         return img;
     }
 
-private void showGhostPreview(StackPane tile, PlantType type) {
+    private void showGhostPreview(StackPane tile, PlantType type) {
         tile.getChildren().clear();
         double tileH = currentGrassH / GameConstants.ROWS;
 
@@ -698,9 +1177,9 @@ private void showGhostPreview(StackPane tile, PlantType type) {
         tombstoneCanvas.setMaxSize(modalW, modalH);
 
         Image menuArt = loadPauseMenuArtwork();
-        boolean usingCustomArtwork = (menuArt != null);
+        usingCustomModalArtwork = (menuArt != null);
 
-        if (usingCustomArtwork) {
+        if (usingCustomModalArtwork) {
             ImageView artView = new ImageView(stripCheckerboardBackground(menuArt));
             artView.setFitWidth(modalW);
             artView.setFitHeight(modalH);
@@ -724,7 +1203,7 @@ private void showGhostPreview(StackPane tile, PlantType type) {
 
         // 1. Music Slider
         tombstoneCanvas.getChildren().add(createTombstoneSlider(
-                224, 131, 138, musicLevel, !usingCustomArtwork,
+                224, 131, 138, musicLevel, !usingCustomModalArtwork,
                 val -> {
                     musicLevel = val;
                     SoundManager.setMusicVolume(val);
@@ -738,7 +1217,7 @@ private void showGhostPreview(StackPane tile, PlantType type) {
 
         // 2. Sound FX Slider
         tombstoneCanvas.getChildren().add(createTombstoneSlider(
-                224, 159, 138, sfxLevel, !usingCustomArtwork,
+                224, 159, 138, sfxLevel, !usingCustomModalArtwork,
                 val -> {
                     sfxLevel = val;
                     SoundManager.setSfxVolume(val);
@@ -751,7 +1230,7 @@ private void showGhostPreview(StackPane tile, PlantType type) {
 
         // 3. 3D Acceleration Stone Checkbox
         tombstoneCanvas.getChildren().add(createStoneCheckbox(
-                315, 174, 29, 28, accel3DEnabled, !usingCustomArtwork,
+                315, 174, 29, 28, accel3DEnabled, !usingCustomModalArtwork,
                 checked -> {
                     accel3DEnabled = checked;
                     SoundManager.playSfx("points");
@@ -760,7 +1239,7 @@ private void showGhostPreview(StackPane tile, PlantType type) {
 
         // 4. Full Screen Stone Checkbox
         tombstoneCanvas.getChildren().add(createStoneCheckbox(
-                315, 205, 29, 28, false, !usingCustomArtwork,
+                315, 205, 29, 28, false, !usingCustomModalArtwork,
                 checked -> {
                     SoundManager.playSfx("points");
                     if (root.getScene() != null && root.getScene().getWindow() instanceof Stage) {
@@ -771,21 +1250,21 @@ private void showGhostPreview(StackPane tile, PlantType type) {
 
         // 5. Stone Buttons
         tombstoneCanvas.getChildren().addAll(
-                createTombstoneActionButton("View Almanac", 125, 241, 210, 34, 18, usingCustomArtwork, () -> {
+                createTombstoneActionButton("View Almanac", 125, 241, 210, 34, 18, usingCustomModalArtwork, () -> {
                     SoundManager.playSfx("points");
                     showAlmanacOverlay();
                 }),
-                createTombstoneActionButton("Restart Level", 125, 279, 210, 34, 18, usingCustomArtwork, () -> {
+                createTombstoneActionButton("Restart Level", 125, 279, 210, 34, 18, usingCustomModalArtwork, () -> {
                     stopLoop();
                     app.showGame(currentUser, levelConfig);
                 }),
-                createTombstoneActionButton("Main Menu", 125, 318, 210, 34, 18, usingCustomArtwork, () -> {
+                createTombstoneActionButton("Main Menu", 125, 318, 210, 34, 18, usingCustomModalArtwork, () -> {
                     stopLoop();
                     app.showMenu(currentUser);
                 })
         );
 
-        // 6. Bottom Stone Pedestal Button
+        // 6. Bottom Stone Pedestal Button ("Back To Game")
         StackPane pedestalBtn = new StackPane();
         pedestalBtn.setLayoutX(62);
         pedestalBtn.setLayoutY(375);
@@ -797,7 +1276,7 @@ private void showGhostPreview(StackPane tile, PlantType type) {
         pedestalLabel.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 34));
         pedestalLabel.setTextFill(Color.web("#22ff22"));
         pedestalLabel.setEffect(createTextOutline());
-        pedestalLabel.setVisible(!usingCustomArtwork);
+        pedestalLabel.setVisible(!usingCustomModalArtwork);
         pedestalBtn.getChildren().add(pedestalLabel);
 
         pedestalAction = this::togglePause;
@@ -1245,7 +1724,7 @@ private void showGhostPreview(StackPane tile, PlantType type) {
         SequentialTransition seq = new SequentialTransition(
                 buildBannerStep("READY...", "#fef08a", 46, 550),
                 buildBannerStep("SET...", "#fdba74", 52, 550),
-                buildBannerStep("WAVE 1: PLANT!", "#ef4444", 58, 850)
+                buildBannerStep("DAY " + levelConfig.getLevelCode() + ": PLANT!", "#ef4444", 54, 900)
         );
         seq.setOnFinished(e -> bannerLabel.setVisible(false));
         seq.play();
@@ -1292,17 +1771,44 @@ private void showGhostPreview(StackPane tile, PlantType type) {
         }
         endStatusBanner.setVisible(false);
         pedestalLabel.setText("Back To Game");
+        pedestalLabel.setVisible(!usingCustomModalArtwork);
         pedestalAction = this::togglePause;
         overlayModal.setVisible(paused);
     }
 
-    private void showEndModal(String message, String soundKey) {
+    private void showVictoryModal() {
         stopLoop();
-        SoundManager.playSfx(soundKey);
-        endStatusBanner.setText(message);
+        clearAllSelections();
+        if (currentUser != null) {
+            currentUser.advanceStage();
+        }
+        SoundManager.playSfx("winmusic");
+
+        LevelConfig nextLevel = (currentUser != null)
+                ? LevelConfig.forUser(currentUser)
+                : LevelConfig.nextLevel(levelConfig);
+
+        String bannerText = (levelConfig.getChapter() == 1 && levelConfig.getStage() == 5)
+                ? "CHAPTER 1 COMPLETE! NEXT: DAY 2-1"
+                : "DAY " + levelConfig.getLevelCode() + " COMPLETED!";
+
+        endStatusBanner.setText(bannerText);
         endStatusBanner.setVisible(true);
-        pedestalLabel.setText("Play Again");
-        pedestalLabel.setVisible(true);
+        pedestalLabel.setText("Back To Game");
+        pedestalLabel.setVisible(!usingCustomModalArtwork);
+        pedestalAction = () -> app.showGame(currentUser, nextLevel);
+        overlayModal.setVisible(true);
+    }
+
+    private void showDefeatModal() {
+        stopLoop();
+        clearAllSelections();
+        SoundManager.playSfx("losemusic");
+
+        endStatusBanner.setText("THE ZOMBIES ATE YOUR BRAINS!");
+        endStatusBanner.setVisible(true);
+        pedestalLabel.setText("Back To Game");
+        pedestalLabel.setVisible(!usingCustomModalArtwork);
         pedestalAction = () -> app.showGame(currentUser, levelConfig);
         overlayModal.setVisible(true);
     }
@@ -1323,22 +1829,82 @@ private void showGhostPreview(StackPane tile, PlantType type) {
                 board.update(dt);
                 renderer.render(board);
                 updateHud();
+                updateClickerAudio(dt);
 
                 int announcedWave = board.getWaveManager().consumeWaveAnnouncement();
-                if (announcedWave == 2) {
-                    showWaveBanner("WAVE 2: CONEHEAD INVASION!");
-                } else if (announcedWave == 3) {
-                    showWaveBanner("FINAL WAVE: BUCKETHEAD SIEGE!");
+                if (announcedWave > 1) {
+                    String banner = board.getWaveManager().getLastAnnouncedWaveBanner();
+                    showWaveBanner(banner.isEmpty() ? ("WAVE " + announcedWave + "!") : banner);
                 }
 
                 if (board.getStatus() == GameBoard.GameStatus.WON) {
-                    showEndModal("VICTORY! ALL 3 WAVES DEFENDED!", "winmusic");
+                    showVictoryModal();
                 } else if (board.getStatus() == GameBoard.GameStatus.LOST) {
-                    showEndModal("THE ZOMBIES ATE YOUR BRAINS!", "losemusic");
+                    showDefeatModal();
                 }
             }
         };
         gameLoop.start();
+    }
+
+    private void updateClickerAudio(double dt) {
+        if (levelConfig.getChapter() < 2 || clickerSoundsPlayed >= maxClickerSoundsThisLevel) {
+            return;
+        }
+
+        clickerSoundCooldown = Math.max(0.0, clickerSoundCooldown - dt);
+        boolean activeClickerPresent = false;
+
+        for (Object z : board.getZombies()) {
+            if (!isClickerZombie(z)) continue;
+            activeClickerPresent = true;
+
+            if (seenClickers.add(z)) {
+                boolean shouldPlay = !firstClickerHeard
+                        || (clickerSoundCooldown <= 0.0
+                        && ThreadLocalRandom.current().nextDouble() < CLICKER_SPAWN_SOUND_CHANCE);
+                if (shouldPlay) {
+                    firstClickerHeard = true;
+                    clickerSoundsPlayed++;
+                    clickerSoundCooldown = CLICKER_SOUND_MIN_INTERVAL;
+                    SoundManager.playSfx("clicker");
+                }
+            }
+        }
+
+        seenClickers.retainAll(board.getZombies());
+
+        if (activeClickerPresent
+                && clickerSoundsPlayed < maxClickerSoundsThisLevel
+                && clickerSoundCooldown <= 0.0
+                && ThreadLocalRandom.current().nextDouble() < dt * 0.025) {
+            clickerSoundsPlayed++;
+            clickerSoundCooldown = CLICKER_SOUND_MIN_INTERVAL;
+            SoundManager.playSfx("clicker");
+        }
+    }
+
+    private boolean isClickerZombie(Object zombie) {
+        if (zombie == null) return false;
+        String className = zombie.getClass().getSimpleName().toUpperCase(Locale.ROOT);
+        if (className.contains("CLICKER")) {
+            return true;
+        }
+        try {
+            Object typeObj = zombie.getClass().getMethod("getType").invoke(zombie);
+            if (typeObj != null) {
+                String typeName = typeObj.toString().toUpperCase(Locale.ROOT);
+                if (typeName.contains("CLICKER")) {
+                    return true;
+                }
+                if (levelConfig.getChapter() >= 2
+                        && (typeName.contains("BASIC") || typeName.contains("NORMAL") || typeName.contains("REGULAR"))) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return levelConfig.getChapter() >= 2 && "ZOMBIE".equals(className);
     }
 
     private void updateHud() {
@@ -1349,11 +1915,9 @@ private void showGhostPreview(StackPane tile, PlantType type) {
         }
 
         sunLabel.setText(String.valueOf(board.getSunBalance()));
-        waveProgressBar.setProgress(wm.getProgress());
-        waveTextLabel.setText("WAVE " + wm.getCurrentWave() + "/" + wm.getTotalWaves()
-                + " (" + wm.getWaveSpawned() + "/" + wm.getWaveTotalZombies() + ")");
+        updateWaveMeter(wm.getProgress());
 
-        for (Map.Entry<PlantType, SeedCardView> entry : seedCards.entrySet()) {
+        for (Map.Entry<PlantType, BloomSeedPacket> entry : seedCards.entrySet()) {
             PlantType type = entry.getKey();
             entry.getValue().updateState(board.getSunBalance(), board.getCooldownRemaining(type));
             if (selectedPlant == type && !entry.getValue().isSelected()) {

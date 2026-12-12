@@ -23,6 +23,8 @@ public class AssetManager {
             Map.entry("zombie_cone_eat", List.of("zombieconeeat", "coneheadzombieattack", "conezombieeat")),
             Map.entry("zombie_helmet", List.of("zombiehelmet", "bucketheadzombie", "bucketzombie")),
             Map.entry("zombie_helmet_eat", List.of("zombiehelmeteat", "bucketheadzombieattack", "bucketzombieeat")),
+            Map.entry("zombie_clicker", List.of("zombieclicker", "clickerwalkb", "clickerwalk", "clicker")),
+            Map.entry("zombie_clicker_eat", List.of("zombieclickereat", "clickerattack", "clickereat", "clickerwalkb", "clickerwalk", "clicker")),
             Map.entry("zombie_die", List.of("zombiedie", "zombiedeath")),
             Map.entry("pea", List.of("pea", "peanormal", "peanormal0")),
             Map.entry("pea_splat", List.of("peasplat", "peabullethit", "splat")),

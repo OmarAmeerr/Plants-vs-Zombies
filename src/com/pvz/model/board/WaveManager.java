@@ -1,6 +1,7 @@
 package com.pvz.model.board;
 
 import com.pvz.model.core.GameConstants;
+import com.pvz.model.zombies.ClickerZombie;
 import com.pvz.model.zombies.ConeZombie;
 import com.pvz.model.zombies.DefaultZombie;
 import com.pvz.model.zombies.HelmetZombie;
@@ -8,10 +9,12 @@ import com.pvz.model.zombies.Zombie;
 import com.pvz.model.zombies.ZombieType;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 public class WaveManager {
-    private final List<LevelConfig> waves;
+    private final int chapter;
+    private final List<LevelConfig.WaveSpec> waves;
     private final int totalZombiesAllWaves;
     private final Random random = new Random();
 
@@ -19,17 +22,18 @@ public class WaveManager {
     private int waveSpawned = 0;
     private int totalSpawned = 0;
     private double timer = 0.0;
-    private double initialDelay = 5.0;
+    private double initialDelay;
     private double waveBreakTimer = 0.0;
     private int pendingWaveAnnouncement = -1;
+    private String lastAnnouncedWaveBanner = "";
 
     public WaveManager(LevelConfig config) {
-        if (config.isCombinedThreeWaves()) {
-            this.waves = List.of(LevelConfig.level1(), LevelConfig.level2(), LevelConfig.level3());
-        } else {
-            this.waves = List.of(config);
-        }
-        this.totalZombiesAllWaves = waves.stream().mapToInt(LevelConfig::getTotalZombies).sum();
+        this.chapter = config.getChapter();
+        this.waves = config.getWaveSpecs();
+        this.initialDelay = config.getInitialDelay();
+        this.totalZombiesAllWaves = waves.stream()
+                .mapToInt(LevelConfig.WaveSpec::getTotalZombies)
+                .sum();
     }
 
     public void update(double dt, GameBoard board) {
@@ -40,9 +44,9 @@ public class WaveManager {
             return;
         }
 
-        LevelConfig activeWave = waves.get(currentWaveIndex);
+        LevelConfig.WaveSpec activeWave = waves.get(currentWaveIndex);
 
-        // Wait for all zombies of the current wave to be defeated before advancing to the next wave
+        // Wait for all zombies of the current wave to be defeated before advancing
         if (waveSpawned >= activeWave.getTotalZombies()) {
             if (currentWaveIndex < waves.size() - 1 && board.getZombies().isEmpty()) {
                 currentWaveIndex++;
@@ -50,6 +54,7 @@ public class WaveManager {
                 timer = 0.0;
                 waveBreakTimer = 3.5;
                 pendingWaveAnnouncement = currentWaveIndex + 1;
+                lastAnnouncedWaveBanner = waves.get(currentWaveIndex).getBannerTitle();
             }
             return;
         }
@@ -61,26 +66,36 @@ public class WaveManager {
 
         timer += dt;
         double baseInterval = activeWave.getSpawnInterval();
-        double currentInterval = (waveSpawned >= activeWave.getTotalZombies() * 0.75)
-                ? baseInterval * 0.65
+        double currentInterval = (waveSpawned >= activeWave.getTotalZombies() * 0.72)
+                ? baseInterval * activeWave.getFinalSurgeMultiplier()
                 : baseInterval;
 
         if (timer >= currentInterval) {
             timer = 0.0;
-            spawnRandomZombie(board, activeWave);
+            int remaining = activeWave.getTotalZombies() - waveSpawned;
+            int batchSize = (remaining >= 2 && waveSpawned >= 2 && random.nextDouble() < activeWave.getBurstChance())
+                    ? 2
+                    : 1;
+
+            int firstRow = random.nextInt(GameConstants.ROWS);
+            for (int i = 0; i < batchSize; i++) {
+                int row = (i == 0) ? firstRow : (firstRow + 1 + random.nextInt(GameConstants.ROWS - 1)) % GameConstants.ROWS;
+                spawnWeightedZombie(board, activeWave, row, i * 26.0);
+            }
         }
     }
 
-    private void spawnRandomZombie(GameBoard board, LevelConfig activeWave) {
-        int row = random.nextInt(GameConstants.ROWS);
-        List<ZombieType> allowedTypes = activeWave.getAllowedTypes();
-        ZombieType type = allowedTypes.get(random.nextInt(allowedTypes.size()));
-        double spawnX = GameConstants.LAWN_WIDTH + 10;
+    private void spawnWeightedZombie(GameBoard board, LevelConfig.WaveSpec activeWave, int row, double xOffset) {
+        ZombieType type = (chapter >= 2)
+                ? ZombieType.CLICKER
+                : pickWeightedType(activeWave.getWeights());
+        double spawnX = GameConstants.LAWN_WIDTH + 10.0 + xOffset;
 
         Zombie zombie = switch (type) {
             case DEFAULT -> new DefaultZombie(spawnX, row);
             case CONE -> new ConeZombie(spawnX, row);
             case HELMET -> new HelmetZombie(spawnX, row);
+            case CLICKER -> new ClickerZombie(spawnX, row);
         };
 
         board.addZombie(zombie);
@@ -88,10 +103,33 @@ public class WaveManager {
         totalSpawned++;
     }
 
+    private ZombieType pickWeightedType(Map<ZombieType, Integer> weights) {
+        int totalWeight = 0;
+        for (int w : weights.values()) {
+            totalWeight += Math.max(0, w);
+        }
+        if (totalWeight <= 0) {
+            return ZombieType.DEFAULT;
+        }
+        int roll = random.nextInt(totalWeight);
+        int cumulative = 0;
+        for (Map.Entry<ZombieType, Integer> entry : weights.entrySet()) {
+            cumulative += Math.max(0, entry.getValue());
+            if (roll < cumulative) {
+                return entry.getKey();
+            }
+        }
+        return ZombieType.DEFAULT;
+    }
+
     public int consumeWaveAnnouncement() {
         int wave = pendingWaveAnnouncement;
         pendingWaveAnnouncement = -1;
         return wave;
+    }
+
+    public String getLastAnnouncedWaveBanner() {
+        return lastAnnouncedWaveBanner;
     }
 
     public boolean isFinished() {

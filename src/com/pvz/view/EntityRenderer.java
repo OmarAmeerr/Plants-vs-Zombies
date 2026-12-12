@@ -10,6 +10,7 @@ import com.pvz.model.projectiles.LawnMower;
 import com.pvz.model.projectiles.Pea;
 import com.pvz.model.projectiles.Sun;
 import com.pvz.model.zombies.Zombie;
+import com.pvz.model.zombies.ZombieType;
 import javafx.animation.*;
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
@@ -29,12 +30,16 @@ import java.util.*;
 import java.util.function.Consumer;
 
 public class EntityRenderer {
-// Tile-relative baselines (0.0 = top of tile, 1.0 = bottom of tile)
+    // Tile-relative baselines (0.0 = top of tile, 1.0 = bottom of tile)
     public static final double PLANT_FOOT_Y_RATIO = 0.94;
 
     private static final double ZOMBIE_FOOT_Y_RATIO = 1.00;
     private static final double ZOMBIE_HEIGHT_SCALE = 1.80;
     private static final double ZOMBIE_OFFSET_X_RATIO = 0.0;
+
+    // Compensates for transparent top/bottom padding in clicker_walk_B.gif so size & lane feet match standard zombies
+    private static final double CLICKER_FOOT_Y_RATIO = 1.36;
+    private static final double CLICKER_HEIGHT_SCALE = 2.20;
 
     private static final double MOWER_FOOT_Y_RATIO = 0.92;
     private static final double MOWER_HEIGHT_SCALE = 0.80;
@@ -130,7 +135,7 @@ public class EntityRenderer {
         entityLayer.getChildren().add(fxLayer);
     }
 
-public void updateLawnBounds(double grassX, double grassY, double grassW, double grassH) {
+    public void updateLawnBounds(double grassX, double grassY, double grassW, double grassH) {
         this.grassX = grassX;
         this.grassY = grassY;
         this.grassW = grassW;
@@ -298,7 +303,9 @@ public void updateLawnBounds(double grassX, double grassY, double grassW, double
         });
 
         boolean eating = isZombieEating(zombie, rn.laneRow, grid);
-        boolean armorBroken = (zombie.getMaxHealth() > 150 && zombie.getHealth() <= 100);
+        boolean armorBroken = (zombie.getType() != ZombieType.CLICKER
+                && zombie.getMaxHealth() > 150
+                && zombie.getHealth() <= 100);
         String baseKey = armorBroken ? "zombie_default" : "zombie_" + zombie.getType().name().toLowerCase();
         String desiredKey = eating ? baseKey + "_eat" : baseKey;
 
@@ -403,7 +410,7 @@ public void updateLawnBounds(double grassX, double grassY, double grassW, double
         return rn;
     }
 
-private RenderNode buildPlantNode(Plant plant, int row) {
+    private RenderNode buildPlantNode(Plant plant, int row) {
         double hScale = getPlantHeightScale(plant.getType());
         double visH = getTileH() * hScale;
         String key = plant.getType().name().toLowerCase();
@@ -451,7 +458,10 @@ private RenderNode buildPlantNode(Plant plant, int row) {
     }
 
     private RenderNode buildZombieNode(Zombie zombie, int row) {
-        double visH = getTileH() * ZOMBIE_HEIGHT_SCALE;
+        boolean isClicker = (zombie.getType() == ZombieType.CLICKER);
+        double hScale = isClicker ? CLICKER_HEIGHT_SCALE : ZOMBIE_HEIGHT_SCALE;
+        double footYRatio = isClicker ? CLICKER_FOOT_Y_RATIO : ZOMBIE_FOOT_Y_RATIO;
+        double visH = getTileH() * hScale;
         String key = "zombie_" + zombie.getType().name().toLowerCase();
         ImageView iv = trySprite(key, visH);
 
@@ -460,7 +470,7 @@ private RenderNode buildPlantNode(Plant plant, int row) {
             root = iv;
         } else {
             StackPane fallback = new StackPane();
-            Rectangle rect = new Rectangle(42, 68, Color.OLIVEDRAB);
+            Rectangle rect = new Rectangle(42, 68, isClicker ? Color.SIENNA : Color.OLIVEDRAB);
             rect.setArcWidth(10);
             rect.setArcHeight(10);
             rect.setStroke(Color.DARKSLATEGRAY);
@@ -477,8 +487,8 @@ private RenderNode buildPlantNode(Plant plant, int row) {
             root = fallback;
         }
 
-        return new RenderNode(root, iv, row, visH, visH, ZOMBIE_HEIGHT_SCALE, ZOMBIE_HEIGHT_SCALE,
-                true, ZOMBIE_FOOT_Y_RATIO, ZOMBIE_OFFSET_X_RATIO, key, zombie.getHealth(), zombie.getX());
+        return new RenderNode(root, iv, row, visH, visH, hScale, hScale,
+                true, footYRatio, ZOMBIE_OFFSET_X_RATIO, key, zombie.getHealth(), zombie.getX());
     }
 
     private RenderNode buildPeaNode(Pea pea, int row) {
@@ -641,7 +651,6 @@ private RenderNode buildPlantNode(Plant plant, int row) {
         fade.play();
     }
 
-    
     private ImageView trySprite(String key, double fitHeight) {
         Image img = AssetManager.getImage(key);
         if (img == null) return null;
@@ -650,7 +659,7 @@ private RenderNode buildPlantNode(Plant plant, int row) {
         iv.setPreserveRatio(true);
         return iv;
     }
-    
+
     private ImageView trySprite(String key, double w, double h) {
         Image img = AssetManager.getImage(key);
         if (img == null) return null;

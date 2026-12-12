@@ -1,6 +1,7 @@
 package com.pvz.view;
 
 import com.pvz.MainApp;
+import com.pvz.model.board.LevelConfig;
 import com.pvz.model.user.Role;
 import com.pvz.model.user.User;
 import javafx.animation.FadeTransition;
@@ -14,6 +15,7 @@ import javafx.scene.control.Label;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -26,6 +28,9 @@ import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
 
 import java.io.File;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 
 public class MenuView {
     private static final double WIDTH = 1024.0;
@@ -34,17 +39,33 @@ public class MenuView {
     private final MainApp app;
     private final User currentUser;
     private final String pvzFontFamily;
+    private final Font signHandFontSmall;
+    private final Font signHandFontLarge;
+    private final Font flowerPotFont;
 
     private StackPane rootStack;
     private Pane mainCanvas;
     private Label toastLabel;
     private PauseTransition toastTimer;
     private boolean muted = false;
+    private int selectedChapter = 1;
+    private int selectedStage = 1;
+
+    private Label dayLeftDigit;
+    private Label dayRightDigit;
+    private final Map<String, StackPane> levelButtons = new LinkedHashMap<>();
 
     public MenuView(MainApp app, User currentUser) {
         this.app = app;
         this.currentUser = currentUser;
         this.pvzFontFamily = resolvePvzFontFamily();
+        this.signHandFontSmall = loadSignHandFont(12.5);
+        this.signHandFontLarge = loadSignHandFont(19.0);
+        this.flowerPotFont = loadFlowerPotFont(16.0);
+        if (currentUser != null) {
+            this.selectedChapter = currentUser.getCurrentChapter();
+            this.selectedStage = currentUser.getCurrentStage();
+        }
     }
 
     public Parent createView() {
@@ -73,31 +94,31 @@ public class MenuView {
                 : "Player!";
         Label playerNameLabel = new Label(displayName);
         playerNameLabel.setLayoutX(70);
-        playerNameLabel.setLayoutY(84);
+        playerNameLabel.setLayoutY(83);
         playerNameLabel.setPrefSize(295, 30);
         playerNameLabel.setAlignment(Pos.CENTER);
-        playerNameLabel.setRotate(-1.2);
-        playerNameLabel.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 19));
+        playerNameLabel.setRotate(-1.0);
+        playerNameLabel.setFont(signHandFontLarge);
         playerNameLabel.setTextFill(Color.web("#fffbeb"));
         playerNameLabel.setEffect(createOutlineShadow());
         mainCanvas.getChildren().add(playerNameLabel);
 
-        // 3. Second wooden plank: "IF THIS IS NOT YOU, CLICK HERE." -> Switch account
+        // 3. Second wooden plank: "iF THiS iS NOT YOU, CLiCK HERE." -> Switch account
         StackPane switchUserPlank = new StackPane();
-        switchUserPlank.setLayoutX(54);
-        switchUserPlank.setLayoutY(131);
+        switchUserPlank.setLayoutX(56);
+        switchUserPlank.setLayoutY(129);
         switchUserPlank.setPrefSize(322, 37);
-        switchUserPlank.setRotate(-1.4);
+        switchUserPlank.setRotate(-1.5);
         switchUserPlank.setCursor(Cursor.HAND);
 
-        Label switchUserLabel = new Label("IF THIS IS NOT YOU, CLICK HERE.");
-        switchUserLabel.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 12));
-        switchUserLabel.setTextFill(Color.web("#f5e6c8"));
+        Label switchUserLabel = new Label("iF THiS iS NOT YOU, CLiCK HERE.");
+        switchUserLabel.setFont(signHandFontSmall);
+        switchUserLabel.setTextFill(Color.web("#f3ebd3"));
         switchUserLabel.setEffect(createOutlineShadow());
         switchUserPlank.getChildren().add(switchUserLabel);
 
         switchUserPlank.setOnMouseEntered(e -> switchUserLabel.setTextFill(Color.web("#fde047")));
-        switchUserPlank.setOnMouseExited(e -> switchUserLabel.setTextFill(Color.web("#f5e6c8")));
+        switchUserPlank.setOnMouseExited(e -> switchUserLabel.setTextFill(Color.web("#f3ebd3")));
         switchUserPlank.setOnMouseClicked(e -> {
             SoundManager.playSfx("points");
             app.showLogin();
@@ -128,9 +149,8 @@ public class MenuView {
             mainCanvas.getChildren().add(adminTag);
         }
 
-        // 4. Tombstone Top Arch: "DAY - 1-1" badge + polygon hotspot aligned to the ADVENTURE slab
-        // 4. Tombstone Top Arch: place "1" on each side of the painted "-"
-        Label dayLeftDigit = new Label("1");
+        // 4. Tombstone Top Arch: "DAY <Chapter> - <Stage>" badge + polygon hotspot aligned to the ADVENTURE slab
+        dayLeftDigit = new Label(String.valueOf(selectedChapter));
         dayLeftDigit.setLayoutX(732);
         dayLeftDigit.setLayoutY(73);
         dayLeftDigit.setRotate(3.5);
@@ -139,7 +159,7 @@ public class MenuView {
         dayLeftDigit.setEffect(createOutlineShadow());
         dayLeftDigit.setMouseTransparent(true);
 
-        Label dayRightDigit = new Label("1");
+        dayRightDigit = new Label(String.valueOf(selectedStage));
         dayRightDigit.setLayoutX(763);
         dayRightDigit.setLayoutY(74);
         dayRightDigit.setRotate(3.5);
@@ -164,22 +184,25 @@ public class MenuView {
         adventureHotspot.setCursor(Cursor.HAND);
         adventureHotspot.setOnMouseClicked(e -> {
             SoundManager.playSfx("points");
-            app.showGame(currentUser);
+            app.showGame(currentUser, LevelConfig.forChapterAndStage(selectedChapter, selectedStage));
         });
         mainCanvas.getChildren().add(adventureHotspot);
 
-        // 5. Three Flower Pots at bottom-right -> OPTIONS / HELP / QUIT
+        // 4b. TEMPORARY LEVEL CHOOSER (Chapter 1: 1-1..1-5 & Chapter 2: 2-1..2-5)
+        mainCanvas.getChildren().add(buildTemporaryLevelChooser());
+
+        // 5. Three Flower Pots at bottom-right -> OPTIONS / HELP / QUiT
         mainCanvas.getChildren().addAll(
-                createFlowerPotHotspot("OPTIONS", 709, 496, 104, 58, -5.0, () -> {
+                createFlowerPotHotspot("OPTIONS", 713, 512, 104, 58, -6.0, () -> {
                     muted = !muted;
                     SoundManager.playSfx("points");
                     showWoodenToast(muted ? "Audio Muted (SFX Paused)" : "Audio Enabled!");
                 }),
-                createFlowerPotHotspot("HELP", 815, 522, 88, 60, 0.0, () -> {
+                createFlowerPotHotspot("HELP", 817, 534, 88, 60, 2.0, () -> {
                     SoundManager.playSfx("points");
                     showHelpOverlay();
                 }),
-                createFlowerPotHotspot("QUIT", 905, 513, 92, 60, 3.0, () -> {
+                createFlowerPotHotspot("QUiT", 908, 524, 92, 60, -4.0, () -> {
                     SoundManager.playSfx("shovel");
                     Platform.exit();
                 })
@@ -204,6 +227,86 @@ public class MenuView {
         return rootStack;
     }
 
+    private VBox buildTemporaryLevelChooser() {
+        levelButtons.clear();
+
+        VBox chooserBox = new VBox(6);
+        chooserBox.setLayoutX(530);
+        chooserBox.setLayoutY(194);
+        chooserBox.setRotate(4.8);
+        chooserBox.setAlignment(Pos.CENTER);
+
+        for (int chapter = 1; chapter <= 2; chapter++) {
+            HBox row = new HBox(6);
+            row.setAlignment(Pos.CENTER);
+            for (int stage = 1; stage <= 5; stage++) {
+                final int ch = chapter;
+                final int st = stage;
+                String code = ch + "-" + st;
+
+                StackPane btn = new StackPane();
+                btn.setPrefSize(68, 32);
+                btn.setCursor(Cursor.HAND);
+
+                Label lbl = new Label(code);
+                lbl.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 14));
+                lbl.setTextFill(Color.WHITE);
+                lbl.setEffect(createOutlineShadow());
+                btn.getChildren().add(lbl);
+
+                btn.setOnMouseClicked(e -> {
+                    SoundManager.playSfx("points");
+                    selectLevel(ch, st);
+                    if (e.getClickCount() >= 2) {
+                        app.showGame(currentUser, LevelConfig.forChapterAndStage(ch, st));
+                    }
+                });
+
+                levelButtons.put(code, btn);
+                row.getChildren().add(btn);
+            }
+            chooserBox.getChildren().add(row);
+        }
+
+        refreshLevelChooserStyles();
+        return chooserBox;
+    }
+
+    private void selectLevel(int chapter, int stage) {
+        this.selectedChapter = chapter;
+        this.selectedStage = stage;
+        if (currentUser != null) {
+            currentUser.setProgress(chapter, stage);
+        }
+        if (dayLeftDigit != null) {
+            dayLeftDigit.setText(String.valueOf(chapter));
+        }
+        if (dayRightDigit != null) {
+            dayRightDigit.setText(String.valueOf(stage));
+        }
+        refreshLevelChooserStyles();
+    }
+
+    private void refreshLevelChooserStyles() {
+        String activeCode = selectedChapter + "-" + selectedStage;
+        for (Map.Entry<String, StackPane> entry : levelButtons.entrySet()) {
+            boolean selected = entry.getKey().equals(activeCode);
+            if (selected) {
+                entry.getValue().setStyle(
+                        "-fx-background-color: linear-gradient(to bottom, #65a30d, #3f6212);" +
+                        "-fx-border-color: #fef08a; -fx-border-width: 2.2;" +
+                        "-fx-background-radius: 7; -fx-border-radius: 7;"
+                );
+            } else {
+                entry.getValue().setStyle(
+                        "-fx-background-color: linear-gradient(to bottom, #4b5563, #27272a);" +
+                        "-fx-border-color: #9ca3af; -fx-border-width: 1.8;" +
+                        "-fx-background-radius: 7; -fx-border-radius: 7;"
+                );
+            }
+        }
+    }
+
     private StackPane createFlowerPotHotspot(String text, double x, double y,
                                              double w, double h, double angle,
                                              Runnable onClick) {
@@ -216,13 +319,22 @@ public class MenuView {
         pot.setStyle("-fx-background-color: transparent;");
 
         Label lbl = new Label(text);
-        lbl.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 14));
-        lbl.setTextFill(Color.web("#292524"));
+        lbl.setFont(flowerPotFont);
+        lbl.setTextFill(Color.web("#352e22"));
+        lbl.setScaleX(0.90);
+        lbl.setScaleY(1.18);
+
+        DropShadow ceramicBevel = new DropShadow();
+        ceramicBevel.setColor(Color.rgb(240, 238, 208, 0.80));
+        ceramicBevel.setRadius(0.8);
+        ceramicBevel.setOffsetX(0.5);
+        ceramicBevel.setOffsetY(1.0);
+        lbl.setEffect(ceramicBevel);
 
         pot.getChildren().add(lbl);
 
         pot.setOnMouseEntered(e -> lbl.setTextFill(Color.web("#15803d")));
-        pot.setOnMouseExited(e -> lbl.setTextFill(Color.web("#292524")));
+        pot.setOnMouseExited(e -> lbl.setTextFill(Color.web("#352e22")));
         pot.setOnMouseClicked(e -> onClick.run());
         return pot;
     }
@@ -248,7 +360,7 @@ public class MenuView {
 
         Label body = new Label(
                 "• Click falling Suns and plant Sunflowers to gather Sun energy.\n" +
-                "• Survive all 3 Waves in Adventure Mode: Front Yard, Conehead Invasion, and Buckethead Siege!\n" +
+                "• Complete Chapter 1 (Day 1-1 to 1-5) to unlock Chapter 2 (Day 2-1 to 2-5)!\n" +
                 "• Place Wall-nuts in front to stall Zombies and use Cherry Bombs for large crowds.\n" +
                 "• Use the Shovel tool to dig up plants and rearrange your defense."
         );
@@ -294,6 +406,44 @@ public class MenuView {
             File f = new File(path);
             if (f.exists()) {
                 return new Image(f.toURI().toString());
+            }
+        }
+        return null;
+    }
+
+    private Font loadSignHandFont(double size) {
+        Font custom = findCustomFontFile("brianne", "hand", "comic");
+        if (custom != null) {
+            return Font.font(custom.getFamily(), FontWeight.BOLD, size);
+        }
+        return Font.font("Segoe Print", FontWeight.BOLD, size);
+    }
+
+    private Font loadFlowerPotFont(double size) {
+        Font custom = findCustomFontFile("dwarven", "terror", "pvz", "house");
+        if (custom != null) {
+            return Font.font(custom.getFamily(), FontWeight.BOLD, size);
+        }
+        return Font.font("Palatino Linotype", FontWeight.BOLD, size);
+    }
+
+    private Font findCustomFontFile(String... keywords) {
+        String[] folders = {"fonts", "data", "images"};
+        for (String folderName : folders) {
+            File dir = new File(folderName);
+            if (dir.exists() && dir.isDirectory()) {
+                File[] files = dir.listFiles((d, name) -> {
+                    String lower = name.toLowerCase(Locale.ROOT);
+                    if (!lower.endsWith(".ttf") && !lower.endsWith(".otf")) return false;
+                    for (String kw : keywords) {
+                        if (lower.contains(kw)) return true;
+                    }
+                    return false;
+                });
+                if (files != null && files.length > 0) {
+                    Font loaded = Font.loadFont(files[0].toURI().toString(), 20);
+                    if (loaded != null) return loaded;
+                }
             }
         }
         return null;
