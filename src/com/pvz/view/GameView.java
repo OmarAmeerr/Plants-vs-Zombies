@@ -2409,7 +2409,7 @@ public class GameView {
 
         VBox book = new VBox(12);
         book.setMaxWidth(560);
-        book.setMaxHeight(440);
+        book.setMaxHeight(460);
         book.setAlignment(Pos.CENTER);
         book.setPadding(new Insets(22, 28, 22, 28));
         book.setStyle("-fx-background-color: linear-gradient(to bottom, #fef3c7, #f5deb3);"
@@ -2425,6 +2425,7 @@ public class GameView {
         entries.getChildren().addAll(
                 createAlmanacRow("sunflower", "Sunflower (50 Sun)", "Produces extra Sun energy every few seconds to fund your defense."),
                 createAlmanacRow("peashooter", "Peashooter (100 Sun)", "Your frontline defender—fires peas down its lane whenever a zombie appears."),
+                createAlmanacRow("snow_pea", "Snow Pea (175 Sun)", "Fires frozen peas that damage and chill zombies, slowing them by 50%."),
                 createAlmanacRow("wallnut", "Wall-nut (50 Sun)", "High-durability shell that blocks and stalls advancing zombies."),
                 createAlmanacRow("cherry_bomb", "Cherry Bomb (150 Sun)", "Detonates on contact, blasting all zombies in a 3×3 area.")
         );

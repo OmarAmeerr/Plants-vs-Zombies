@@ -150,6 +150,7 @@ public class GameBoard {
         Plant plant = switch (type) {
             case SUNFLOWER -> new SunFlower(row, col);
             case PEASHOOTER -> new Peashooter(row, col);
+            case SNOW_PEA -> new SnowPea(row, col);
             case WALLNUT -> new WallNut(row, col);
             case CHERRY_BOMB -> new CherryBomb(row, col);
         };

@@ -12,6 +12,7 @@ public abstract class Zombie extends Character implements Movable, Attacker {
     protected ZombieType type;
     protected int row;
     protected boolean eating;
+    protected double chillTimer = 0.0;
 
     public Zombie(double x, int row, int health, int attackPower, double speed, double attackInterval, ZombieType type) {
         super(x, GameConstants.rowToY(row) + 10, 62, 84, health, attackInterval);
@@ -24,9 +25,14 @@ public abstract class Zombie extends Character implements Movable, Attacker {
 
     public void act(double dt, Plant blockingPlant) {
         if (!isAlive()) return;
+        if (chillTimer > 0.0) {
+            chillTimer = Math.max(0.0, chillTimer - dt);
+        }
+        double effectiveDt = isChilled() ? dt * 0.5 : dt;
+
         if (blockingPlant != null && blockingPlant.isAlive()) {
             eating = true;
-            actionTimer += dt;
+            actionTimer += effectiveDt;
             if (actionTimer >= waitingTime) {
                 actionTimer = 0.0;
                 attack(blockingPlant);
@@ -34,7 +40,7 @@ public abstract class Zombie extends Character implements Movable, Attacker {
         } else {
             eating = false;
             actionTimer = 0.0;
-            move(dt);
+            move(effectiveDt);
         }
     }
 
@@ -49,6 +55,14 @@ public abstract class Zombie extends Character implements Movable, Attacker {
         if (target != null && target.isAlive()) {
             target.takeDamage(attackPower);
         }
+    }
+
+    public void applyChill(double duration) {
+        this.chillTimer = Math.max(this.chillTimer, duration);
+    }
+
+    public boolean isChilled() {
+        return chillTimer > 0.0;
     }
 
     @Override

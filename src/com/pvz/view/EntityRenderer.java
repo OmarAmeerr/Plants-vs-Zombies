@@ -49,10 +49,13 @@ public class EntityRenderer {
 
     private static final double SUN_VIS_SIZE = 62.0;
 
-    public static double getPlantHeightScale(PlantType type) {
+    private static final ColorAdjust CHILL_EFFECT = new ColorAdjust(0.55, 0.35, 0.08, 0.0);
+
+public static double getPlantHeightScale(PlantType type) {
         switch (type) {
-            case PEASHOOTER:  return 1.08;
-            case SUNFLOWER:   return 1.02;
+            case PEASHOOTER:  return 1.32; // Bigger Peashooter (was 1.08)
+            case SNOW_PEA:    return 0.92; // A bit smaller Snow Pea (was 1.08)
+            case SUNFLOWER:   return 0.90; // A bit smaller Sunflower (was 1.02)
             case WALLNUT:     return 0.94;
             case CHERRY_BOMB: return 1.12;
             default:          return 1.00;
@@ -318,14 +321,18 @@ public class EntityRenderer {
         // Position after any sprite swap so actual bounds reflect the active GIF
         positionNode(zombie, rn);
 
+        if (rn.root.getEffect() == null || rn.root.getEffect() == CHILL_EFFECT) {
+            rn.root.setEffect(zombie.isChilled() ? CHILL_EFFECT : null);
+        }
+
         if (zombie.getHealth() < rn.lastHealth) {
             double dmg = rn.lastHealth - zombie.getHealth();
-            flashHit(rn.root);
+            flashHit(rn.root, zombie.isChilled());
             if (dmg <= 40) {
                 SoundManager.playSfxThrottled("splat", 70);
                 double tileH = getTileH();
                 double splatY = grassY + rn.laneRow * tileH + tileH * PEA_MOUTH_Y_RATIO;
-                spawnPeaSplatEffect(toScreenX(zombie) - getTileW() * 0.10, splatY);
+                spawnPeaSplatEffect(toScreenX(zombie) - getTileW() * 0.10, splatY, zombie.isChilled());
             }
             rn.lastHealth = zombie.getHealth();
         }
@@ -434,6 +441,10 @@ public class EntityRenderer {
                     body.setFill(Color.LIMEGREEN);
                     tag = "PEA";
                     break;
+                case SNOW_PEA:
+                    body.setFill(Color.DEEPSKYBLUE);
+                    tag = "ICE";
+                    break;
                 case WALLNUT:
                     body.setFill(Color.SADDLEBROWN);
                     tag = "NUT";
@@ -493,16 +504,17 @@ public class EntityRenderer {
 
     private RenderNode buildPeaNode(Pea pea, int row) {
         double visSize = getTileH() * PEA_SIZE_SCALE;
-        ImageView iv = trySprite("pea", visSize);
+        String key = pea.isFrozen() ? "frozen_pea" : "pea";
+        ImageView iv = trySprite(key, visSize);
         Node root = iv;
         if (root == null) {
-            Circle c = new Circle(visSize / 2.0, Color.CHARTREUSE);
-            c.setStroke(Color.DARKGREEN);
+            Circle c = new Circle(visSize / 2.0, pea.isFrozen() ? Color.DEEPSKYBLUE : Color.CHARTREUSE);
+            c.setStroke(pea.isFrozen() ? Color.DODGERBLUE : Color.DARKGREEN);
             c.setStrokeWidth(2);
             root = c;
         }
         return new RenderNode(root, iv, row, visSize, visSize, PEA_SIZE_SCALE, PEA_SIZE_SCALE,
-                false, PEA_MOUTH_Y_RATIO, 0.0, "pea", 0, pea.getX());
+                false, PEA_MOUTH_Y_RATIO, 0.0, key, 0, pea.getX());
     }
 
     private RenderNode buildMowerNode(LawnMower mower, int row) {
@@ -585,19 +597,25 @@ public class EntityRenderer {
     }
 
     private void flashHit(Node node) {
+        flashHit(node, false);
+    }
+
+    private void flashHit(Node node, boolean keepChill) {
         ColorAdjust flash = new ColorAdjust();
         flash.setBrightness(0.65);
         node.setEffect(flash);
 
         PauseTransition pt = new PauseTransition(Duration.millis(100));
-        pt.setOnFinished(e -> node.setEffect(null));
+        pt.setOnFinished(e -> node.setEffect(keepChill ? CHILL_EFFECT : null));
         pt.play();
     }
 
-    private void spawnPeaSplatEffect(double x, double y) {
+    private void spawnPeaSplatEffect(double x, double y, boolean frozen) {
         Node fx = trySprite("pea_splat", 34, 34);
         if (fx == null) {
-            fx = new Circle(10, Color.rgb(163, 230, 53, 0.85));
+            fx = new Circle(10, frozen ? Color.rgb(56, 189, 248, 0.85) : Color.rgb(163, 230, 53, 0.85));
+        } else if (frozen) {
+            fx.setEffect(CHILL_EFFECT);
         }
         fx.setLayoutX(x - 16);
         fx.setLayoutY(y - 16);
