@@ -1,6 +1,7 @@
 package com.pvz.view;
 
 import com.pvz.MainApp;
+import com.pvz.model.board.LevelConfig;
 import com.pvz.model.user.Role;
 import com.pvz.model.user.User;
 import javafx.animation.FadeTransition;
@@ -14,6 +15,7 @@ import javafx.scene.control.Label;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -26,6 +28,8 @@ import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
 
 import java.io.File;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class MenuView {
     private static final double WIDTH = 1024.0;
@@ -40,11 +44,21 @@ public class MenuView {
     private Label toastLabel;
     private PauseTransition toastTimer;
     private boolean muted = false;
+    private int selectedChapter = 1;
+    private int selectedStage = 1;
+
+    private Label dayLeftDigit;
+    private Label dayRightDigit;
+    private final Map<String, StackPane> levelButtons = new LinkedHashMap<>();
 
     public MenuView(MainApp app, User currentUser) {
         this.app = app;
         this.currentUser = currentUser;
         this.pvzFontFamily = resolvePvzFontFamily();
+        if (currentUser != null) {
+            this.selectedChapter = currentUser.getCurrentChapter();
+            this.selectedStage = currentUser.getCurrentStage();
+        }
     }
 
     public Parent createView() {
@@ -128,9 +142,8 @@ public class MenuView {
             mainCanvas.getChildren().add(adminTag);
         }
 
-        // 4. Tombstone Top Arch: "DAY - 1-1" badge + polygon hotspot aligned to the ADVENTURE slab
-        // 4. Tombstone Top Arch: place "1" on each side of the painted "-"
-        Label dayLeftDigit = new Label("1");
+        // 4. Tombstone Top Arch: "DAY <Chapter> - <Stage>" badge + polygon hotspot aligned to the ADVENTURE slab
+        dayLeftDigit = new Label(String.valueOf(selectedChapter));
         dayLeftDigit.setLayoutX(732);
         dayLeftDigit.setLayoutY(73);
         dayLeftDigit.setRotate(3.5);
@@ -139,7 +152,7 @@ public class MenuView {
         dayLeftDigit.setEffect(createOutlineShadow());
         dayLeftDigit.setMouseTransparent(true);
 
-        Label dayRightDigit = new Label("1");
+        dayRightDigit = new Label(String.valueOf(selectedStage));
         dayRightDigit.setLayoutX(763);
         dayRightDigit.setLayoutY(74);
         dayRightDigit.setRotate(3.5);
@@ -164,9 +177,12 @@ public class MenuView {
         adventureHotspot.setCursor(Cursor.HAND);
         adventureHotspot.setOnMouseClicked(e -> {
             SoundManager.playSfx("points");
-            app.showGame(currentUser);
+            app.showGame(currentUser, LevelConfig.forChapterAndStage(selectedChapter, selectedStage));
         });
         mainCanvas.getChildren().add(adventureHotspot);
+
+        // 4b. TEMPORARY LEVEL CHOOSER (Chapter 1: 1-1..1-5 & Chapter 2: 2-1..2-5)
+        mainCanvas.getChildren().add(buildTemporaryLevelChooser());
 
         // 5. Three Flower Pots at bottom-right -> OPTIONS / HELP / QUIT
         mainCanvas.getChildren().addAll(
@@ -202,6 +218,86 @@ public class MenuView {
         rootStack.getChildren().addAll(mainCanvas, toastLabel);
         SoundManager.playMusic("mainmenu");
         return rootStack;
+    }
+
+    private VBox buildTemporaryLevelChooser() {
+        levelButtons.clear();
+
+        VBox chooserBox = new VBox(6);
+        chooserBox.setLayoutX(530);
+        chooserBox.setLayoutY(194);
+        chooserBox.setRotate(4.8);
+        chooserBox.setAlignment(Pos.CENTER);
+
+        for (int chapter = 1; chapter <= 2; chapter++) {
+            HBox row = new HBox(6);
+            row.setAlignment(Pos.CENTER);
+            for (int stage = 1; stage <= 5; stage++) {
+                final int ch = chapter;
+                final int st = stage;
+                String code = ch + "-" + st;
+
+                StackPane btn = new StackPane();
+                btn.setPrefSize(68, 32);
+                btn.setCursor(Cursor.HAND);
+
+                Label lbl = new Label(code);
+                lbl.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 14));
+                lbl.setTextFill(Color.WHITE);
+                lbl.setEffect(createOutlineShadow());
+                btn.getChildren().add(lbl);
+
+                btn.setOnMouseClicked(e -> {
+                    SoundManager.playSfx("points");
+                    selectLevel(ch, st);
+                    if (e.getClickCount() >= 2) {
+                        app.showGame(currentUser, LevelConfig.forChapterAndStage(ch, st));
+                    }
+                });
+
+                levelButtons.put(code, btn);
+                row.getChildren().add(btn);
+            }
+            chooserBox.getChildren().add(row);
+        }
+
+        refreshLevelChooserStyles();
+        return chooserBox;
+    }
+
+    private void selectLevel(int chapter, int stage) {
+        this.selectedChapter = chapter;
+        this.selectedStage = stage;
+        if (currentUser != null) {
+            currentUser.setProgress(chapter, stage);
+        }
+        if (dayLeftDigit != null) {
+            dayLeftDigit.setText(String.valueOf(chapter));
+        }
+        if (dayRightDigit != null) {
+            dayRightDigit.setText(String.valueOf(stage));
+        }
+        refreshLevelChooserStyles();
+    }
+
+    private void refreshLevelChooserStyles() {
+        String activeCode = selectedChapter + "-" + selectedStage;
+        for (Map.Entry<String, StackPane> entry : levelButtons.entrySet()) {
+            boolean selected = entry.getKey().equals(activeCode);
+            if (selected) {
+                entry.getValue().setStyle(
+                        "-fx-background-color: linear-gradient(to bottom, #65a30d, #3f6212);" +
+                        "-fx-border-color: #fef08a; -fx-border-width: 2.2;" +
+                        "-fx-background-radius: 7; -fx-border-radius: 7;"
+                );
+            } else {
+                entry.getValue().setStyle(
+                        "-fx-background-color: linear-gradient(to bottom, #4b5563, #27272a);" +
+                        "-fx-border-color: #9ca3af; -fx-border-width: 1.8;" +
+                        "-fx-background-radius: 7; -fx-border-radius: 7;"
+                );
+            }
+        }
     }
 
     private StackPane createFlowerPotHotspot(String text, double x, double y,
@@ -248,7 +344,7 @@ public class MenuView {
 
         Label body = new Label(
                 "• Click falling Suns and plant Sunflowers to gather Sun energy.\n" +
-                "• Survive all 3 Waves in Adventure Mode: Front Yard, Conehead Invasion, and Buckethead Siege!\n" +
+                "• Complete Chapter 1 (Day 1-1 to 1-5) to unlock Chapter 2 (Day 2-1 to 2-5)!\n" +
                 "• Place Wall-nuts in front to stall Zombies and use Cherry Bombs for large crowds.\n" +
                 "• Use the Shovel tool to dig up plants and rearrange your defense."
         );

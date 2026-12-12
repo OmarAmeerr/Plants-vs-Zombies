@@ -49,9 +49,9 @@ public class GameBoard {
             }
         }
 
-        // 2. Spawn sky sun
+        // 2. Spawn sky sun according to current level's pacing
         skySunTimer += dt;
-        if (skySunTimer >= GameConstants.SKY_SUN_INTERVAL) {
+        if (skySunTimer >= levelConfig.getSkySunInterval()) {
             skySunTimer = 0.0;
             double x = 60 + random.nextDouble() * (GameConstants.LAWN_WIDTH - 140);
             double targetY = 80 + random.nextDouble() * (GameConstants.LAWN_HEIGHT - 160);

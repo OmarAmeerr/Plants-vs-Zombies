@@ -39,17 +39,29 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 public class GameView {
-    // Main-game zoomed camera crop: crops out house props on left and asphalt road on right
+    // Chapter 1 camera crop: crops out house props on left and asphalt road on right
     private static final double CAM_CROP_X = 0.1414;
     private static final double CAM_CROP_Y = 0.0167;
     private static final double CAM_CROP_W = 0.6105;
     private static final double CAM_CROP_H = 0.9823;
+
+    // Chapter 2 camera crop (matches Chapter 1 zoom, fence, right stone curb & 5x9 grid)
+    private static final double CAM2_CROP_X = 0.0853;
+    private static final double CAM2_CROP_Y = 0.0101;
+    private static final double CAM2_CROP_W = 0.6831;
+    private static final double CAM2_CROP_H = 0.9474;
 
     // 5x9 checkerboard grass bounds as fractions of WINDOW_WIDTH / WINDOW_HEIGHT.
     // Press F2 in-game to show the red grid, align with Arrow/WASD keys, then copy the printed ratios here.
@@ -106,6 +118,7 @@ public class GameView {
     private Label endStatusBanner;
     private Label pedestalLabel;
     private Runnable pedestalAction;
+    private boolean usingCustomModalArtwork = false;
     private double musicLevel = SoundManager.getMusicVolume();
     private double sfxLevel = SoundManager.isMuted() ? 0.0 : SoundManager.getSfxVolume();
     private boolean accel3DEnabled = true;
@@ -117,15 +130,17 @@ public class GameView {
     public GameView(MainApp app, User currentUser, LevelConfig levelConfig) {
         this.app = app;
         this.currentUser = currentUser;
-        this.levelConfig = levelConfig;
-        this.board = new GameBoard(levelConfig);
+        this.levelConfig = (levelConfig != null) ? levelConfig : LevelConfig.forUser(currentUser);
+        this.board = new GameBoard(this.levelConfig);
         this.pvzFontFamily = resolvePvzFontFamily();
     }
 
     public Parent createView() {
         root = new StackPane();
         root.setPrefSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
-        root.setStyle("-fx-background-color: #0e240e;");
+        root.setStyle(levelConfig.getChapter() >= 2
+                ? "-fx-background-color: #0b121c;"
+                : "-fx-background-color: #0e240e;");
         root.setFocusTraversable(true);
 
         root.setOnMousePressed(e -> {
@@ -177,7 +192,7 @@ public class GameView {
 
         root.getChildren().add(viewport);
 
-        SoundManager.playMusic("grasswalk");
+        SoundManager.playMusic(levelConfig.getMusicKey());
         playReadySetPlantBanner();
         startLoop();
         return root;
@@ -226,17 +241,22 @@ public class GameView {
         lawnStack.setPrefSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
         lawnStack.setMaxSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
 
-        Image lawnImg = AssetManager.getImage("lawn");
+        Image lawnImg = loadLawnImage(levelConfig.getMapImageKey());
         hasLawnImage = (lawnImg != null);
         if (hasLawnImage) {
             ImageView bgView = new ImageView(lawnImg);
             double imgW = lawnImg.getWidth();
             double imgH = lawnImg.getHeight();
+            boolean isChapter2 = levelConfig.getChapter() >= 2;
+            double cropX = isChapter2 ? CAM2_CROP_X : CAM_CROP_X;
+            double cropY = isChapter2 ? CAM2_CROP_Y : CAM_CROP_Y;
+            double cropW = isChapter2 ? CAM2_CROP_W : CAM_CROP_W;
+            double cropH = isChapter2 ? CAM2_CROP_H : CAM_CROP_H;
             bgView.setViewport(new Rectangle2D(
-                    imgW * CAM_CROP_X,
-                    imgH * CAM_CROP_Y,
-                    imgW * CAM_CROP_W,
-                    imgH * CAM_CROP_H
+                    imgW * cropX,
+                    imgH * cropY,
+                    imgW * cropW,
+                    imgH * cropH
             ));
             bgView.setFitWidth(GameConstants.WINDOW_WIDTH);
             bgView.setFitHeight(GameConstants.WINDOW_HEIGHT);
@@ -317,6 +337,97 @@ public class GameView {
         playfieldPane.getChildren().addAll(gridPane, entityLayer, sunLayer);
         lawnStack.getChildren().add(playfieldPane);
         return lawnStack;
+    }
+
+    private Image loadLawnImage(String mapKey) {
+        Image defaultLawn = AssetManager.getImage("lawn");
+
+        if (mapKey != null && !mapKey.isEmpty() && !"lawn".equalsIgnoreCase(mapKey)) {
+            Image registered = AssetManager.getImage(mapKey);
+            if (registered != null && !registered.isError() && registered.getWidth() > 0) {
+                return registered;
+            }
+
+            List<File> searchDirs = new ArrayList<>();
+            try {
+                URI codeUri = GameView.class.getProtectionDomain().getCodeSource().getLocation().toURI();
+                File cursor = new File(codeUri);
+                for (int i = 0; i < 4 && cursor != null; i++) {
+                    File imgDir = new File(cursor, "images");
+                    if (imgDir.exists() && imgDir.isDirectory() && !searchDirs.contains(imgDir)) {
+                        searchDirs.add(imgDir);
+                    }
+                    cursor = cursor.getParentFile();
+                }
+            } catch (Exception ignored) {
+            }
+
+            if (defaultLawn != null && defaultLawn.getUrl() != null) {
+                try {
+                    File lawnFile = new File(new URI(defaultLawn.getUrl()));
+                    File parent = lawnFile.getParentFile();
+                    if (parent != null && !searchDirs.contains(parent)) {
+                        searchDirs.add(parent);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            searchDirs.add(new File("images"));
+
+            String keyLower = mapKey.toLowerCase(Locale.ROOT);
+            for (File dir : searchDirs) {
+                if (dir == null || !dir.exists() || !dir.isDirectory()) continue;
+                File[] matches = dir.listFiles((d, name) -> {
+                    String lower = name.toLowerCase(Locale.ROOT);
+                    return lower.contains(keyLower) || lower.contains("lawn2");
+                });
+                if (matches == null) continue;
+
+                for (File f : matches) {
+                    try (FileInputStream fis = new FileInputStream(f)) {
+                        Image img = new Image(fis);
+                        if (!img.isError() && img.getWidth() > 0) {
+                            System.out.println("[Chapter 2 Map Loaded] " + f.getAbsolutePath());
+                            return img;
+                        }
+                        String reason = (img.getException() != null) ? img.getException().getMessage() : "unknown decode error";
+                        System.err.println("[Chapter 2 Map Decode Error] " + f.getAbsolutePath()
+                                + " (" + inspectImageHeader(f) + ") -> " + reason);
+                    } catch (Exception ex) {
+                        System.err.println("[Chapter 2 Map IO Error] " + f.getAbsolutePath() + " -> " + ex.getMessage());
+                    }
+                }
+                System.err.println("[Chapter 2 Debug] Files in " + dir.getAbsolutePath() + ": "
+                        + Arrays.toString(dir.list()));
+            }
+        }
+
+        if (defaultLawn != null) return defaultLawn;
+
+        File f = new File("images/lawn.png");
+        return f.exists() ? new Image(f.toURI().toString()) : null;
+    }
+
+    private String inspectImageHeader(File f) {
+        try (FileInputStream fis = new FileInputStream(f)) {
+            byte[] header = new byte[12];
+            int read = fis.read(header);
+            if (read >= 12) {
+                String riff = new String(header, 0, 4, StandardCharsets.US_ASCII);
+                String webp = new String(header, 8, 4, StandardCharsets.US_ASCII);
+                if ("RIFF".equals(riff) && "WEBP".equals(webp)) {
+                    return "WebP container - open in MS Paint and Save As PNG";
+                }
+            }
+            if (read >= 4 && (header[0] & 0xFF) == 0x89 && header[1] == 'P' && header[2] == 'N' && header[3] == 'G') {
+                return "PNG header";
+            }
+            if (read >= 3 && (header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8) {
+                return "JPEG header";
+            }
+        } catch (Exception ignored) {
+        }
+        return "unrecognized header";
     }
 
     private double computeGrassX() {
@@ -462,7 +573,7 @@ public class GameView {
         menuButton.setLayoutX(GameConstants.WINDOW_WIDTH - 154);
         menuButton.setLayoutY(8);
 
-        // 3. Floating Bottom-Right PvZ Wave Progress Meter (Green line + Zombie head upfront)
+        // 3. Floating Bottom-Right PvZ Wave Progress Meter
         Pane waveMeter = buildPvzWaveMeter();
         waveMeter.setLayoutX(GameConstants.WINDOW_WIDTH - WAVE_BAR_W - 24);
         waveMeter.setLayoutY(GameConstants.WINDOW_HEIGHT - WAVE_BAR_H - 16);
@@ -476,7 +587,6 @@ public class GameView {
         meterPane.setPrefSize(WAVE_BAR_W, WAVE_BAR_H);
         meterPane.setMouseTransparent(true);
 
-        // Dark recessed trough behind the green line
         Rectangle trough = new Rectangle(4, 3, WAVE_BAR_W - 8, WAVE_BAR_H - 6);
         trough.setArcWidth(14);
         trough.setArcHeight(14);
@@ -485,7 +595,6 @@ public class GameView {
         trough.setStrokeWidth(3.0);
         trough.setEffect(new DropShadow(8, 0, 2, Color.rgb(0, 0, 0, 0.75)));
 
-        // Glossy PvZ lime-green / yellow-core progress line (grows from right to left)
         waveFillRect = new Rectangle(0, WAVE_BAR_H - 10);
         waveFillRect.setLayoutX(WAVE_TRACK_RIGHT);
         waveFillRect.setLayoutY(5);
@@ -500,10 +609,8 @@ public class GameView {
                 new Stop(1.0, Color.web("#189c1e"))
         ));
 
-        // Frame artwork with the red flag on the left
         Node frameNode = buildWaveFrameOverlay();
 
-        // Zombie head sitting at the front (left) tip of the green line
         waveHeadNode = buildWaveZombieHead();
         waveHeadNode.setLayoutY((WAVE_BAR_H - WAVE_HEAD_SIZE) * 0.5);
 
@@ -527,7 +634,6 @@ public class GameView {
             return frameView;
         }
 
-        // Vector fallback matching the PvZ stone/olive border + left red flag
         Pane fallback = new Pane();
         fallback.setPrefSize(WAVE_BAR_W, WAVE_BAR_H);
 
@@ -843,9 +949,9 @@ public class GameView {
         tombstoneCanvas.setMaxSize(modalW, modalH);
 
         Image menuArt = loadPauseMenuArtwork();
-        boolean usingCustomArtwork = (menuArt != null);
+        usingCustomModalArtwork = (menuArt != null);
 
-        if (usingCustomArtwork) {
+        if (usingCustomModalArtwork) {
             ImageView artView = new ImageView(stripCheckerboardBackground(menuArt));
             artView.setFitWidth(modalW);
             artView.setFitHeight(modalH);
@@ -869,7 +975,7 @@ public class GameView {
 
         // 1. Music Slider
         tombstoneCanvas.getChildren().add(createTombstoneSlider(
-                224, 131, 138, musicLevel, !usingCustomArtwork,
+                224, 131, 138, musicLevel, !usingCustomModalArtwork,
                 val -> {
                     musicLevel = val;
                     SoundManager.setMusicVolume(val);
@@ -883,7 +989,7 @@ public class GameView {
 
         // 2. Sound FX Slider
         tombstoneCanvas.getChildren().add(createTombstoneSlider(
-                224, 159, 138, sfxLevel, !usingCustomArtwork,
+                224, 159, 138, sfxLevel, !usingCustomModalArtwork,
                 val -> {
                     sfxLevel = val;
                     SoundManager.setSfxVolume(val);
@@ -896,7 +1002,7 @@ public class GameView {
 
         // 3. 3D Acceleration Stone Checkbox
         tombstoneCanvas.getChildren().add(createStoneCheckbox(
-                315, 174, 29, 28, accel3DEnabled, !usingCustomArtwork,
+                315, 174, 29, 28, accel3DEnabled, !usingCustomModalArtwork,
                 checked -> {
                     accel3DEnabled = checked;
                     SoundManager.playSfx("points");
@@ -905,7 +1011,7 @@ public class GameView {
 
         // 4. Full Screen Stone Checkbox
         tombstoneCanvas.getChildren().add(createStoneCheckbox(
-                315, 205, 29, 28, false, !usingCustomArtwork,
+                315, 205, 29, 28, false, !usingCustomModalArtwork,
                 checked -> {
                     SoundManager.playSfx("points");
                     if (root.getScene() != null && root.getScene().getWindow() instanceof Stage) {
@@ -916,21 +1022,21 @@ public class GameView {
 
         // 5. Stone Buttons
         tombstoneCanvas.getChildren().addAll(
-                createTombstoneActionButton("View Almanac", 125, 241, 210, 34, 18, usingCustomArtwork, () -> {
+                createTombstoneActionButton("View Almanac", 125, 241, 210, 34, 18, usingCustomModalArtwork, () -> {
                     SoundManager.playSfx("points");
                     showAlmanacOverlay();
                 }),
-                createTombstoneActionButton("Restart Level", 125, 279, 210, 34, 18, usingCustomArtwork, () -> {
+                createTombstoneActionButton("Restart Level", 125, 279, 210, 34, 18, usingCustomModalArtwork, () -> {
                     stopLoop();
                     app.showGame(currentUser, levelConfig);
                 }),
-                createTombstoneActionButton("Main Menu", 125, 318, 210, 34, 18, usingCustomArtwork, () -> {
+                createTombstoneActionButton("Main Menu", 125, 318, 210, 34, 18, usingCustomModalArtwork, () -> {
                     stopLoop();
                     app.showMenu(currentUser);
                 })
         );
 
-        // 6. Bottom Stone Pedestal Button
+        // 6. Bottom Stone Pedestal Button ("Back To Game")
         StackPane pedestalBtn = new StackPane();
         pedestalBtn.setLayoutX(62);
         pedestalBtn.setLayoutY(375);
@@ -942,7 +1048,7 @@ public class GameView {
         pedestalLabel.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 34));
         pedestalLabel.setTextFill(Color.web("#22ff22"));
         pedestalLabel.setEffect(createTextOutline());
-        pedestalLabel.setVisible(!usingCustomArtwork);
+        pedestalLabel.setVisible(!usingCustomModalArtwork);
         pedestalBtn.getChildren().add(pedestalLabel);
 
         pedestalAction = this::togglePause;
@@ -1390,7 +1496,7 @@ public class GameView {
         SequentialTransition seq = new SequentialTransition(
                 buildBannerStep("READY...", "#fef08a", 46, 550),
                 buildBannerStep("SET...", "#fdba74", 52, 550),
-                buildBannerStep("WAVE 1: PLANT!", "#ef4444", 58, 850)
+                buildBannerStep("DAY " + levelConfig.getLevelCode() + ": PLANT!", "#ef4444", 54, 900)
         );
         seq.setOnFinished(e -> bannerLabel.setVisible(false));
         seq.play();
@@ -1437,17 +1543,44 @@ public class GameView {
         }
         endStatusBanner.setVisible(false);
         pedestalLabel.setText("Back To Game");
+        pedestalLabel.setVisible(!usingCustomModalArtwork);
         pedestalAction = this::togglePause;
         overlayModal.setVisible(paused);
     }
 
-    private void showEndModal(String message, String soundKey) {
+    private void showVictoryModal() {
         stopLoop();
-        SoundManager.playSfx(soundKey);
-        endStatusBanner.setText(message);
+        clearAllSelections();
+        if (currentUser != null) {
+            currentUser.advanceStage();
+        }
+        SoundManager.playSfx("winmusic");
+
+        LevelConfig nextLevel = (currentUser != null)
+                ? LevelConfig.forUser(currentUser)
+                : LevelConfig.nextLevel(levelConfig);
+
+        String bannerText = (levelConfig.getChapter() == 1 && levelConfig.getStage() == 5)
+                ? "CHAPTER 1 COMPLETE! NEXT: DAY 2-1"
+                : "DAY " + levelConfig.getLevelCode() + " COMPLETED!";
+
+        endStatusBanner.setText(bannerText);
         endStatusBanner.setVisible(true);
-        pedestalLabel.setText("Play Again");
-        pedestalLabel.setVisible(true);
+        pedestalLabel.setText("Back To Game");
+        pedestalLabel.setVisible(!usingCustomModalArtwork);
+        pedestalAction = () -> app.showGame(currentUser, nextLevel);
+        overlayModal.setVisible(true);
+    }
+
+    private void showDefeatModal() {
+        stopLoop();
+        clearAllSelections();
+        SoundManager.playSfx("losemusic");
+
+        endStatusBanner.setText("THE ZOMBIES ATE YOUR BRAINS!");
+        endStatusBanner.setVisible(true);
+        pedestalLabel.setText("Back To Game");
+        pedestalLabel.setVisible(!usingCustomModalArtwork);
         pedestalAction = () -> app.showGame(currentUser, levelConfig);
         overlayModal.setVisible(true);
     }
@@ -1470,16 +1603,15 @@ public class GameView {
                 updateHud();
 
                 int announcedWave = board.getWaveManager().consumeWaveAnnouncement();
-                if (announcedWave == 2) {
-                    showWaveBanner("WAVE 2: CONEHEAD INVASION!");
-                } else if (announcedWave == 3) {
-                    showWaveBanner("FINAL WAVE: BUCKETHEAD SIEGE!");
+                if (announcedWave > 1) {
+                    String banner = board.getWaveManager().getLastAnnouncedWaveBanner();
+                    showWaveBanner(banner.isEmpty() ? ("WAVE " + announcedWave + "!") : banner);
                 }
 
                 if (board.getStatus() == GameBoard.GameStatus.WON) {
-                    showEndModal("VICTORY! ALL 3 WAVES DEFENDED!", "winmusic");
+                    showVictoryModal();
                 } else if (board.getStatus() == GameBoard.GameStatus.LOST) {
-                    showEndModal("THE ZOMBIES ATE YOUR BRAINS!", "losemusic");
+                    showDefeatModal();
                 }
             }
         };
