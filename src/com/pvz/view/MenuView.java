@@ -29,6 +29,7 @@ import javafx.util.Duration;
 
 import java.io.File;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 public class MenuView {
@@ -38,6 +39,9 @@ public class MenuView {
     private final MainApp app;
     private final User currentUser;
     private final String pvzFontFamily;
+    private final Font signHandFontSmall;
+    private final Font signHandFontLarge;
+    private final Font flowerPotFont;
 
     private StackPane rootStack;
     private Pane mainCanvas;
@@ -55,6 +59,9 @@ public class MenuView {
         this.app = app;
         this.currentUser = currentUser;
         this.pvzFontFamily = resolvePvzFontFamily();
+        this.signHandFontSmall = loadSignHandFont(12.5);
+        this.signHandFontLarge = loadSignHandFont(19.0);
+        this.flowerPotFont = loadFlowerPotFont(16.0);
         if (currentUser != null) {
             this.selectedChapter = currentUser.getCurrentChapter();
             this.selectedStage = currentUser.getCurrentStage();
@@ -87,31 +94,31 @@ public class MenuView {
                 : "Player!";
         Label playerNameLabel = new Label(displayName);
         playerNameLabel.setLayoutX(70);
-        playerNameLabel.setLayoutY(84);
+        playerNameLabel.setLayoutY(83);
         playerNameLabel.setPrefSize(295, 30);
         playerNameLabel.setAlignment(Pos.CENTER);
-        playerNameLabel.setRotate(-1.2);
-        playerNameLabel.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 19));
+        playerNameLabel.setRotate(-1.0);
+        playerNameLabel.setFont(signHandFontLarge);
         playerNameLabel.setTextFill(Color.web("#fffbeb"));
         playerNameLabel.setEffect(createOutlineShadow());
         mainCanvas.getChildren().add(playerNameLabel);
 
-        // 3. Second wooden plank: "IF THIS IS NOT YOU, CLICK HERE." -> Switch account
+        // 3. Second wooden plank: "iF THiS iS NOT YOU, CLiCK HERE." -> Switch account
         StackPane switchUserPlank = new StackPane();
-        switchUserPlank.setLayoutX(54);
-        switchUserPlank.setLayoutY(131);
+        switchUserPlank.setLayoutX(56);
+        switchUserPlank.setLayoutY(129);
         switchUserPlank.setPrefSize(322, 37);
-        switchUserPlank.setRotate(-1.4);
+        switchUserPlank.setRotate(-1.5);
         switchUserPlank.setCursor(Cursor.HAND);
 
-        Label switchUserLabel = new Label("IF THIS IS NOT YOU, CLICK HERE.");
-        switchUserLabel.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 12));
-        switchUserLabel.setTextFill(Color.web("#f5e6c8"));
+        Label switchUserLabel = new Label("iF THiS iS NOT YOU, CLiCK HERE.");
+        switchUserLabel.setFont(signHandFontSmall);
+        switchUserLabel.setTextFill(Color.web("#f3ebd3"));
         switchUserLabel.setEffect(createOutlineShadow());
         switchUserPlank.getChildren().add(switchUserLabel);
 
         switchUserPlank.setOnMouseEntered(e -> switchUserLabel.setTextFill(Color.web("#fde047")));
-        switchUserPlank.setOnMouseExited(e -> switchUserLabel.setTextFill(Color.web("#f5e6c8")));
+        switchUserPlank.setOnMouseExited(e -> switchUserLabel.setTextFill(Color.web("#f3ebd3")));
         switchUserPlank.setOnMouseClicked(e -> {
             SoundManager.playSfx("points");
             app.showLogin();
@@ -184,18 +191,18 @@ public class MenuView {
         // 4b. TEMPORARY LEVEL CHOOSER (Chapter 1: 1-1..1-5 & Chapter 2: 2-1..2-5)
         mainCanvas.getChildren().add(buildTemporaryLevelChooser());
 
-        // 5. Three Flower Pots at bottom-right -> OPTIONS / HELP / QUIT
+        // 5. Three Flower Pots at bottom-right -> OPTIONS / HELP / QUiT
         mainCanvas.getChildren().addAll(
-                createFlowerPotHotspot("OPTIONS", 709, 496, 104, 58, -5.0, () -> {
+                createFlowerPotHotspot("OPTIONS", 713, 512, 104, 58, -6.0, () -> {
                     muted = !muted;
                     SoundManager.playSfx("points");
                     showWoodenToast(muted ? "Audio Muted (SFX Paused)" : "Audio Enabled!");
                 }),
-                createFlowerPotHotspot("HELP", 815, 522, 88, 60, 0.0, () -> {
+                createFlowerPotHotspot("HELP", 817, 534, 88, 60, 2.0, () -> {
                     SoundManager.playSfx("points");
                     showHelpOverlay();
                 }),
-                createFlowerPotHotspot("QUIT", 905, 513, 92, 60, 3.0, () -> {
+                createFlowerPotHotspot("QUiT", 908, 524, 92, 60, -4.0, () -> {
                     SoundManager.playSfx("shovel");
                     Platform.exit();
                 })
@@ -312,13 +319,22 @@ public class MenuView {
         pot.setStyle("-fx-background-color: transparent;");
 
         Label lbl = new Label(text);
-        lbl.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 14));
-        lbl.setTextFill(Color.web("#292524"));
+        lbl.setFont(flowerPotFont);
+        lbl.setTextFill(Color.web("#352e22"));
+        lbl.setScaleX(0.90);
+        lbl.setScaleY(1.18);
+
+        DropShadow ceramicBevel = new DropShadow();
+        ceramicBevel.setColor(Color.rgb(240, 238, 208, 0.80));
+        ceramicBevel.setRadius(0.8);
+        ceramicBevel.setOffsetX(0.5);
+        ceramicBevel.setOffsetY(1.0);
+        lbl.setEffect(ceramicBevel);
 
         pot.getChildren().add(lbl);
 
         pot.setOnMouseEntered(e -> lbl.setTextFill(Color.web("#15803d")));
-        pot.setOnMouseExited(e -> lbl.setTextFill(Color.web("#292524")));
+        pot.setOnMouseExited(e -> lbl.setTextFill(Color.web("#352e22")));
         pot.setOnMouseClicked(e -> onClick.run());
         return pot;
     }
@@ -390,6 +406,44 @@ public class MenuView {
             File f = new File(path);
             if (f.exists()) {
                 return new Image(f.toURI().toString());
+            }
+        }
+        return null;
+    }
+
+    private Font loadSignHandFont(double size) {
+        Font custom = findCustomFontFile("brianne", "hand", "comic");
+        if (custom != null) {
+            return Font.font(custom.getFamily(), FontWeight.BOLD, size);
+        }
+        return Font.font("Segoe Print", FontWeight.BOLD, size);
+    }
+
+    private Font loadFlowerPotFont(double size) {
+        Font custom = findCustomFontFile("dwarven", "terror", "pvz", "house");
+        if (custom != null) {
+            return Font.font(custom.getFamily(), FontWeight.BOLD, size);
+        }
+        return Font.font("Palatino Linotype", FontWeight.BOLD, size);
+    }
+
+    private Font findCustomFontFile(String... keywords) {
+        String[] folders = {"fonts", "data", "images"};
+        for (String folderName : folders) {
+            File dir = new File(folderName);
+            if (dir.exists() && dir.isDirectory()) {
+                File[] files = dir.listFiles((d, name) -> {
+                    String lower = name.toLowerCase(Locale.ROOT);
+                    if (!lower.endsWith(".ttf") && !lower.endsWith(".otf")) return false;
+                    for (String kw : keywords) {
+                        if (lower.contains(kw)) return true;
+                    }
+                    return false;
+                });
+                if (files != null && files.length > 0) {
+                    Font loaded = Font.loadFont(files[0].toURI().toString(), 20);
+                    if (loaded != null) return loaded;
+                }
             }
         }
         return null;

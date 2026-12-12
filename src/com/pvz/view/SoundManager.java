@@ -177,6 +177,11 @@ public class SoundManager {
             candidates.add("menu_open");
             candidates.add("menu open");
             candidates.add("open menu");
+        } else if ("clicker".equalsIgnoreCase(name)) {
+            candidates.add("clicker_sound");
+            candidates.add("clicker sound");
+            candidates.add("the-last-of-us-clicker-sound-dlive-[AudioTrimmer.com]");
+            candidates.add("the last of us clicker sound");
         }
 
         String[] folders = {"sounds/", "audio/", ""};
