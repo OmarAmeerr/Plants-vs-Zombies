@@ -1,3 +1,83 @@
-/nbproject/private/
+# ==========================================
+# NetBeans IDE (Ant / Maven / Gradle)
+# ==========================================
+**/nbproject/private/
+**/nbproject/Makefile-*.mk
+**/nbproject/Package-*.bash
 /build/
+/nbbuild/
 /dist/
+/nbdist/
+.nb-gradle/
+nbactions.xml
+nb-configuration.xml
+
+# ==========================================
+# Java & JavaFX Build Artifacts
+# ==========================================
+*.class
+*.log
+*.ctxt
+hs_err_pid*
+replay_pid*
+.mtj.tmp/
+
+# Build tool outputs (if using Maven or Gradle)
+/target/
+/out/
+/bin/
+.gradle/
+
+# Local JavaFX SDKs (never commit the full SDK)
+javafx-sdk*/
+
+# ==========================================
+# Packaged Releases / Launchers
+# (Upload .exe / .zip builds to GitHub Releases instead of committing them)
+# ==========================================
+*.jar
+*.war
+*.ear
+*.exe
+*.msi
+*.dmg
+*.zip
+*.7z
+*.rar
+/release/
+/installer/
+/runtime/
+# Keep local dependency jars inside lib/ if your NetBeans Ant project uses them:
+!lib/*.jar
+
+# ==========================================
+# Other IDEs (for teammates / contributors)
+# ==========================================
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.classpath
+.project
+
+# ==========================================
+# Game Runtime Save Data
+# (Keeps your personal test accounts & progress off GitHub)
+# ==========================================
+data/users.txt
+data/progress.txt
+
+# ==========================================
+# OS & Temporary Junk
+# ==========================================
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*.tmp
+*.bak
+*.swp
+*~
