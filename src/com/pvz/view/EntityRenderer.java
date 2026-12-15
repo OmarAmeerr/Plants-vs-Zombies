@@ -26,6 +26,9 @@ import javafx.scene.shape.Polygon;
 import javafx.scene.shape.Rectangle;
 import javafx.util.Duration;
 
+import java.io.File;
+import java.net.URI;
+import java.net.URL;
 import java.util.*;
 import java.util.function.Consumer;
 
@@ -41,6 +44,10 @@ public class EntityRenderer {
     private static final double CLICKER_FOOT_Y_RATIO = 1.36;
     private static final double CLICKER_HEIGHT_SCALE = 2.20;
 
+    // Compensates for transparent top/bottom padding in ice_zombie_walk_slow_transparent.gif
+    private static final double WHITE_WALKER_FOOT_Y_RATIO = 1.08;
+    private static final double WHITE_WALKER_HEIGHT_SCALE = 1.95;
+
     private static final double MOWER_FOOT_Y_RATIO = 0.92;
     private static final double MOWER_HEIGHT_SCALE = 0.80;
 
@@ -50,12 +57,13 @@ public class EntityRenderer {
     private static final double SUN_VIS_SIZE = 62.0;
 
     private static final ColorAdjust CHILL_EFFECT = new ColorAdjust(0.55, 0.35, 0.08, 0.0);
+    private static final Map<String, Image> fallbackSpriteCache = new HashMap<>();
 
-public static double getPlantHeightScale(PlantType type) {
+    public static double getPlantHeightScale(PlantType type) {
         switch (type) {
-            case PEASHOOTER:  return 1.32; // Bigger Peashooter (was 1.08)
-            case SNOW_PEA:    return 0.92; // A bit smaller Snow Pea (was 1.08)
-            case SUNFLOWER:   return 0.90; // A bit smaller Sunflower (was 1.02)
+            case PEASHOOTER:  return 1.32;
+            case SNOW_PEA:    return 0.92;
+            case SUNFLOWER:   return 0.90;
             case WALLNUT:     return 0.94;
             case CHERRY_BOMB: return 1.12;
             default:          return 1.00;
@@ -307,18 +315,18 @@ public static double getPlantHeightScale(PlantType type) {
 
         boolean eating = isZombieEating(zombie, rn.laneRow, grid);
         boolean armorBroken = (zombie.getType() != ZombieType.CLICKER
+                && zombie.getType() != ZombieType.WHITE_WALKER
                 && zombie.getMaxHealth() > 150
                 && zombie.getHealth() <= 100);
         String baseKey = armorBroken ? "zombie_default" : "zombie_" + zombie.getType().name().toLowerCase();
         String desiredKey = eating ? baseKey + "_eat" : baseKey;
 
-        if (AssetManager.getImage(desiredKey) != null) {
+        if (resolveSpriteImage(desiredKey) != null) {
             swapSpriteIfChanged(rn, desiredKey);
         } else {
             swapSpriteIfChanged(rn, baseKey);
         }
 
-        // Position after any sprite swap so actual bounds reflect the active GIF
         positionNode(zombie, rn);
 
         if (rn.root.getEffect() == null || rn.root.getEffect() == CHILL_EFFECT) {
@@ -470,8 +478,11 @@ public static double getPlantHeightScale(PlantType type) {
 
     private RenderNode buildZombieNode(Zombie zombie, int row) {
         boolean isClicker = (zombie.getType() == ZombieType.CLICKER);
-        double hScale = isClicker ? CLICKER_HEIGHT_SCALE : ZOMBIE_HEIGHT_SCALE;
-        double footYRatio = isClicker ? CLICKER_FOOT_Y_RATIO : ZOMBIE_FOOT_Y_RATIO;
+        boolean isWhiteWalker = (zombie.getType() == ZombieType.WHITE_WALKER);
+        double hScale = isClicker ? CLICKER_HEIGHT_SCALE
+                : (isWhiteWalker ? WHITE_WALKER_HEIGHT_SCALE : ZOMBIE_HEIGHT_SCALE);
+        double footYRatio = isClicker ? CLICKER_FOOT_Y_RATIO
+                : (isWhiteWalker ? WHITE_WALKER_FOOT_Y_RATIO : ZOMBIE_FOOT_Y_RATIO);
         double visH = getTileH() * hScale;
         String key = "zombie_" + zombie.getType().name().toLowerCase();
         ImageView iv = trySprite(key, visH);
@@ -481,7 +492,9 @@ public static double getPlantHeightScale(PlantType type) {
             root = iv;
         } else {
             StackPane fallback = new StackPane();
-            Rectangle rect = new Rectangle(42, 68, isClicker ? Color.SIENNA : Color.OLIVEDRAB);
+            Color fallbackColor = isWhiteWalker ? Color.STEELBLUE
+                    : (isClicker ? Color.SIENNA : Color.OLIVEDRAB);
+            Rectangle rect = new Rectangle(42, 68, fallbackColor);
             rect.setArcWidth(10);
             rect.setArcHeight(10);
             rect.setStroke(Color.DARKSLATEGRAY);
@@ -589,7 +602,7 @@ public static double getPlantHeightScale(PlantType type) {
 
     private void swapSpriteIfChanged(RenderNode rn, String newKey) {
         if (rn.imageView == null || newKey.equals(rn.spriteKey)) return;
-        Image img = AssetManager.getImage(newKey);
+        Image img = resolveSpriteImage(newKey);
         if (img != null) {
             rn.imageView.setImage(img);
             rn.spriteKey = newKey;
@@ -669,8 +682,109 @@ public static double getPlantHeightScale(PlantType type) {
         fade.play();
     }
 
-    private ImageView trySprite(String key, double fitHeight) {
+    private Image resolveSpriteImage(String key) {
         Image img = AssetManager.getImage(key);
+        if (img != null && !img.isError() && img.getWidth() > 0) {
+            return img;
+        }
+        if (fallbackSpriteCache.containsKey(key)) {
+            return fallbackSpriteCache.get(key);
+        }
+
+        if ("zombie_white_walker".equals(key)) {
+            Image loaded = loadWhiteWalkerGif();
+            fallbackSpriteCache.put(key, loaded);
+            return loaded;
+        }
+        return null;
+    }
+
+    private Image loadWhiteWalkerGif() {
+        String[] aliases = {
+                "white_walker", "ice_zombie", "ice_zombie_walk_slow_transparent", "zombie_white_walker"
+        };
+        for (String alias : aliases) {
+            Image reg = AssetManager.getImage(alias);
+            if (reg != null && !reg.isError() && reg.getWidth() > 0) {
+                return reg;
+            }
+        }
+
+        List<File> searchDirs = new ArrayList<>();
+        try {
+            URI codeUri = EntityRenderer.class.getProtectionDomain().getCodeSource().getLocation().toURI();
+            File cursor = new File(codeUri);
+            for (int i = 0; i < 4 && cursor != null; i++) {
+                File imgDir = new File(cursor, "images");
+                if (imgDir.exists() && imgDir.isDirectory() && !searchDirs.contains(imgDir)) {
+                    searchDirs.add(imgDir);
+                }
+                cursor = cursor.getParentFile();
+            }
+        } catch (Exception ignored) {
+        }
+        for (String rel : new String[]{"images", "src/images", "src/main/resources/images", "resources/images", "assets"}) {
+            File d = new File(rel);
+            if (d.exists() && d.isDirectory() && !searchDirs.contains(d)) {
+                searchDirs.add(d);
+            }
+        }
+
+        String[] exactFiles = {
+                "ice_zombie_walk_slow_transparent.gif",
+                "zombie_white_walker.gif",
+                "white_walker.gif",
+                "ice_zombie.gif",
+                "ice_zombie_walk_slow_transparent.png",
+                "zombie_white_walker.png",
+                "white_walker.png",
+                "ice_zombie.png"
+        };
+
+        for (File dir : searchDirs) {
+            for (String fileName : exactFiles) {
+                File f = new File(dir, fileName);
+                if (f.exists() && f.isFile()) {
+                    Image img = new Image(f.toURI().toString());
+                    if (!img.isError() && img.getWidth() > 0) {
+                        System.out.println("[WhiteWalker] Loaded sprite: " + f.getAbsolutePath());
+                        return img;
+                    }
+                }
+            }
+            // Fallback wildcard search for any ice_zombie / white_walker GIF or PNG
+            File[] matches = dir.listFiles((d, name) -> {
+                String lower = name.toLowerCase(Locale.ROOT);
+                boolean extOk = lower.endsWith(".gif") || lower.endsWith(".png");
+                return extOk && (lower.contains("ice_zombie") || lower.contains("white_walker") || lower.contains("whitewalker"));
+            });
+            if (matches != null) {
+                for (File f : matches) {
+                    Image img = new Image(f.toURI().toString());
+                    if (!img.isError() && img.getWidth() > 0) {
+                        System.out.println("[WhiteWalker] Loaded sprite: " + f.getAbsolutePath());
+                        return img;
+                    }
+                }
+            }
+        }
+
+        for (String fileName : exactFiles) {
+            for (String prefix : new String[]{"/images/", "/"}) {
+                URL url = EntityRenderer.class.getResource(prefix + fileName);
+                if (url != null) {
+                    Image img = new Image(url.toExternalForm());
+                    if (!img.isError() && img.getWidth() > 0) {
+                        return img;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private ImageView trySprite(String key, double fitHeight) {
+        Image img = resolveSpriteImage(key);
         if (img == null) return null;
         ImageView iv = new ImageView(img);
         iv.setFitHeight(fitHeight);
@@ -679,7 +793,7 @@ public static double getPlantHeightScale(PlantType type) {
     }
 
     private ImageView trySprite(String key, double w, double h) {
-        Image img = AssetManager.getImage(key);
+        Image img = resolveSpriteImage(key);
         if (img == null) return null;
         ImageView iv = new ImageView(img);
         iv.setFitWidth(w);

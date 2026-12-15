@@ -81,6 +81,12 @@ public class GameView {
     private static final double CAM2_CROP_W = 0.7318;
     private static final double CAM2_CROP_H = 0.8984;
 
+    // Chapter 3 camera crop: frames Winterfell castle courtyard, 5x9 snow grid & Stark direwolf stone border
+    private static final double CAM3_CROP_X = 0.0550;
+    private static final double CAM3_CROP_Y = 0.0450;
+    private static final double CAM3_CROP_W = 0.7250;
+    private static final double CAM3_CROP_H = 0.9200;
+
     // Chapter 1 (lawn.png) 5x9 checkerboard grass bounds
     private static final double DEFAULT_GRASS_X_RATIO = 0.0610;
     private static final double DEFAULT_GRASS_Y_RATIO = 0.2490;
@@ -92,6 +98,12 @@ public class GameView {
     private static final double CH2_GRASS_Y_RATIO = 0.1998;
     private static final double CH2_GRASS_W_RATIO = 0.8664;
     private static final double CH2_GRASS_H_RATIO = 0.6848;
+
+    // Chapter 3 (lawn3.jpg / lawn3.png) calibrated 5x9 checkerboard snow-grass bounds matching CAM3_CROP
+    private static final double CH3_GRASS_X_RATIO = 0.1007;
+    private static final double CH3_GRASS_Y_RATIO = 0.2750;
+    private static final double CH3_GRASS_W_RATIO = 0.8248;
+    private static final double CH3_GRASS_H_RATIO = 0.6380;
 
     private static final double SUN_COUNTER_CENTER_X = 55.0;
     private static final double SUN_COUNTER_CENTER_Y = 49.0;
@@ -121,6 +133,10 @@ public class GameView {
     private static final Map<String, AudioClip> cachedSfxClips = new HashMap<>();
     private static final Map<String, String> resolvedSfxUris = new HashMap<>();
     private static final Set<String> searchedSfxKeys = Collections.newSetFromMap(new HashMap<>());
+
+    // Backup of original Chapter 1 sprites so Chapter 3 White Walker swap can cleanly restore them
+    private static final Map<String, Image> originalAssetBackup = new HashMap<>();
+    private static boolean assetBackupCaptured = false;
 
     private final MainApp app;
     private final User currentUser;
@@ -208,19 +224,51 @@ public class GameView {
         this.maxClickerSoundsThisLevel = ThreadLocalRandom.current().nextInt(1, 5);
         this.maxSeedSlots = Math.max(1, Math.min(MAX_DECK_SLOTS, PlantType.values().length));
 
-        boolean isChapter2 = this.levelConfig.getChapter() >= 2;
-        this.grassXRatio = isChapter2 ? CH2_GRASS_X_RATIO : DEFAULT_GRASS_X_RATIO;
-        this.grassYRatio = isChapter2 ? CH2_GRASS_Y_RATIO : DEFAULT_GRASS_Y_RATIO;
-        this.grassWRatio = isChapter2 ? CH2_GRASS_W_RATIO : DEFAULT_GRASS_W_RATIO;
-        this.grassHRatio = isChapter2 ? CH2_GRASS_H_RATIO : DEFAULT_GRASS_H_RATIO;
+        int chapter = this.levelConfig.getChapter();
+        if (chapter >= 3) {
+            this.grassXRatio = CH3_GRASS_X_RATIO;
+            this.grassYRatio = CH3_GRASS_Y_RATIO;
+            this.grassWRatio = CH3_GRASS_W_RATIO;
+            this.grassHRatio = CH3_GRASS_H_RATIO;
+        } else if (chapter == 2) {
+            this.grassXRatio = CH2_GRASS_X_RATIO;
+            this.grassYRatio = CH2_GRASS_Y_RATIO;
+            this.grassWRatio = CH2_GRASS_W_RATIO;
+            this.grassHRatio = CH2_GRASS_H_RATIO;
+        } else {
+            this.grassXRatio = DEFAULT_GRASS_X_RATIO;
+            this.grassYRatio = DEFAULT_GRASS_Y_RATIO;
+            this.grassWRatio = DEFAULT_GRASS_W_RATIO;
+            this.grassHRatio = DEFAULT_GRASS_H_RATIO;
+        }
+    }
+
+    private double getChapterCropX() {
+        int ch = levelConfig.getChapter();
+        return (ch >= 3) ? CAM3_CROP_X : (ch == 2 ? CAM2_CROP_X : CAM_CROP_X);
+    }
+
+    private double getChapterCropY() {
+        int ch = levelConfig.getChapter();
+        return (ch >= 3) ? CAM3_CROP_Y : (ch == 2 ? CAM2_CROP_Y : CAM_CROP_Y);
+    }
+
+    private double getChapterCropW() {
+        int ch = levelConfig.getChapter();
+        return (ch >= 3) ? CAM3_CROP_W : (ch == 2 ? CAM2_CROP_W : CAM_CROP_W);
+    }
+
+    private double getChapterCropH() {
+        int ch = levelConfig.getChapter();
+        return (ch >= 3) ? CAM3_CROP_H : (ch == 2 ? CAM2_CROP_H : CAM_CROP_H);
     }
 
     public Parent createView() {
         root = new StackPane();
         root.setPrefSize(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT);
-        root.setStyle(levelConfig.getChapter() >= 2
-                ? "-fx-background-color: #0b121c;"
-                : "-fx-background-color: #0e240e;");
+        int chapter = levelConfig.getChapter();
+        String bgHex = (chapter >= 3) ? "#0a1626" : (chapter == 2 ? "#0b121c" : "#0e240e");
+        root.setStyle("-fx-background-color: " + bgHex + ";");
         root.setFocusTraversable(true);
 
         root.setOnMousePressed(e -> {
@@ -329,16 +377,11 @@ public class GameView {
             lawnBgView = new ImageView(lawnImg);
             lawnImgW = lawnImg.getWidth();
             lawnImgH = lawnImg.getHeight();
-            boolean isChapter2 = levelConfig.getChapter() >= 2;
-            double cropX = isChapter2 ? CAM2_CROP_X : CAM_CROP_X;
-            double cropY = isChapter2 ? CAM2_CROP_Y : CAM_CROP_Y;
-            double cropW = isChapter2 ? CAM2_CROP_W : CAM_CROP_W;
-            double cropH = isChapter2 ? CAM2_CROP_H : CAM_CROP_H;
             lawnBgView.setViewport(new Rectangle2D(
-                    lawnImgW * cropX,
-                    lawnImgH * cropY,
-                    lawnImgW * cropW,
-                    lawnImgH * cropH
+                    lawnImgW * getChapterCropX(),
+                    lawnImgH * getChapterCropY(),
+                    lawnImgW * getChapterCropW(),
+                    lawnImgH * getChapterCropH()
             ));
             lawnBgView.setFitWidth(GameConstants.WINDOW_WIDTH);
             lawnBgView.setFitHeight(GameConstants.WINDOW_HEIGHT);
@@ -578,12 +621,11 @@ public class GameView {
         waveMeterPane.setVisible(false);
         seedSelectionLayer.setVisible(true);
 
-        // Pan camera right to frame the street/curb where the level's zombies stand
+        // Pan camera right to frame the street/road where the level's zombies stand
         if (hasLawnImage && lawnBgView != null) {
-            boolean isChapter2 = levelConfig.getChapter() >= 2;
-            double cropW = isChapter2 ? CAM2_CROP_W : CAM_CROP_W;
-            double cropY = isChapter2 ? CAM2_CROP_Y : CAM_CROP_Y;
-            double cropH = isChapter2 ? CAM2_CROP_H : CAM_CROP_H;
+            double cropW = getChapterCropW();
+            double cropY = getChapterCropY();
+            double cropH = getChapterCropH();
             double previewCropX = Math.max(0.0, 1.0 - cropW);
 
             lawnBgView.setViewport(new Rectangle2D(
@@ -671,11 +713,10 @@ public class GameView {
         zombiesOut.setToX(520);
         zombiesOut.setInterpolator(Interpolator.EASE_IN);
 
-        boolean isChapter2 = levelConfig.getChapter() >= 2;
-        double targetCropX = isChapter2 ? CAM2_CROP_X : CAM_CROP_X;
-        double cropY = isChapter2 ? CAM2_CROP_Y : CAM_CROP_Y;
-        double cropW = isChapter2 ? CAM2_CROP_W : CAM_CROP_W;
-        double cropH = isChapter2 ? CAM2_CROP_H : CAM_CROP_H;
+        double targetCropX = getChapterCropX();
+        double cropY = getChapterCropY();
+        double cropW = getChapterCropW();
+        double cropH = getChapterCropH();
         double startCropX = Math.max(0.0, 1.0 - cropW);
 
         Timeline cameraPanLeft = new Timeline();
@@ -856,8 +897,30 @@ public class GameView {
 
     private List<ZombiePreviewEntry> resolveLevelZombieTypes() {
         Map<String, ZombiePreviewEntry> found = new LinkedHashMap<>();
+        int chapter = levelConfig.getChapter();
 
-        if (levelConfig.getChapter() >= 2) {
+        if (chapter >= 3) {
+            // Chapter 3 (Beyond the Wall / Winterfell): White Walker / Ice Zombie is the main zombie of the map
+            LoadedSprite iceWalker = loadZombieSprite(
+                    "ice_zombie_walk_slow_transparent",
+                    "IceZombieIdle", "ice_zombie_idle", "ice_zombie_walk", "ice_zombie", "IceZombie",
+                    "white_walker", "WhiteWalker", "frost_zombie", "winter_zombie"
+            );
+            LoadedSprite frostArmored = loadZombieSprite(
+                    "IceBucketIdle", "ice_bucket", "frost_guard", "wight_armored", "ice_zombie_walk_slow_transparent", "ice_zombie"
+            );
+
+            syncChapter3SpritesToAssetManager(iceWalker, frostArmored);
+
+            if (iceWalker != null) {
+                found.put("WHITE_WALKER", new ZombiePreviewEntry("White Walker", iceWalker.image, iceWalker.isGif));
+            }
+            if (frostArmored != null && frostArmored != iceWalker && levelConfig.getStage() >= 3) {
+                found.put("FROST_WIGHT", new ZombiePreviewEntry("Frost Wight", frostArmored.image, frostArmored.isGif));
+            }
+        } else if (chapter == 2) {
+            restoreOriginalAssetManagerSprites();
+
             // Chapter 2 infected roster (checks chooser-specific & idle GIFs first)
             addZombiePreviewIfAvailable(found, "CLICKER", "Clicker",
                     "ClickerChoose", "clicker_choose", "ClickerIdle", "clicker_idle", "clicker", "zombie_clicker");
@@ -872,6 +935,8 @@ public class GameView {
                         "BloaterIdle", "bloater", "buckethead", "zombie_buckethead");
             }
         } else {
+            restoreOriginalAssetManagerSprites();
+
             // Chapter 1: load ZombieIdle & BucketIdle GIFs first and sync them into AssetManager
             LoadedSprite basicSprite = loadZombieSprite(
                     "ZombieChoose", "zombie_choose", "ZombieIdle", "zombie_idle", "zombieidle", "ZombieWalk", "zombie", "basic_zombie", "normal_zombie");
@@ -884,7 +949,6 @@ public class GameView {
 
             syncZombieSpritesToAssetManager(basicSprite, bucketSprite, coneSprite, flagSprite);
 
-            // Inspect LevelConfig / WaveManager for the stage's configured zombie types
             Set<String> configuredNames = new LinkedHashSet<>();
             extractZombieTypeNames(levelConfig, configuredNames);
             extractZombieTypeNames(board.getWaveManager(), configuredNames);
@@ -923,9 +987,9 @@ public class GameView {
         }
 
         if (found.isEmpty()) {
-            LoadedSprite fallback = loadZombieSprite("ClickerIdle", "ZombieIdle", "zombie", "clicker");
+            LoadedSprite fallback = loadZombieSprite("ice_zombie_walk_slow_transparent", "ClickerIdle", "ZombieIdle", "zombie", "clicker");
             found.put("ZOMBIE", new ZombiePreviewEntry(
-                    "Zombie",
+                    chapter >= 3 ? "White Walker" : "Zombie",
                     fallback != null ? fallback.image : null,
                     fallback != null && fallback.isGif
             ));
@@ -1042,7 +1106,7 @@ public class GameView {
     }
 
     @SuppressWarnings("unchecked")
-    private void syncZombieSpritesToAssetManager(LoadedSprite basic, LoadedSprite bucket, LoadedSprite cone, LoadedSprite flag) {
+    private Map<String, Image> getAssetManagerMap() {
         try {
             for (Field f : AssetManager.class.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers()) && Map.class.isAssignableFrom(f.getType())) {
@@ -1050,36 +1114,82 @@ public class GameView {
                     Object obj = f.get(null);
                     if (obj instanceof Map<?, ?>) {
                         Map<String, Image> map = (Map<String, Image>) obj;
-                        if (basic != null && basic.image != null) {
-                            map.put("zombie", basic.image);
-                            map.put("basic_zombie", basic.image);
-                            map.put("normal_zombie", basic.image);
-                            map.put("zombieidle", basic.image);
+                        if (!assetBackupCaptured) {
+                            assetBackupCaptured = true;
+                            originalAssetBackup.putAll(map);
                         }
-                        if (bucket != null && bucket.image != null) {
-                            map.put("buckethead", bucket.image);
-                            map.put("bucket", bucket.image);
-                            map.put("bucket_zombie", bucket.image);
-                            map.put("zombie_buckethead", bucket.image);
-                            map.put("bucketidle", bucket.image);
-                        }
-                        if (cone != null && cone.image != null) {
-                            map.put("conehead", cone.image);
-                            map.put("cone", cone.image);
-                            map.put("cone_zombie", cone.image);
-                            map.put("zombie_conehead", cone.image);
-                            map.put("coneidle", cone.image);
-                        }
-                        if (flag != null && flag.image != null) {
-                            map.put("flag_zombie", flag.image);
-                            map.put("flag", flag.image);
-                            map.put("flagidle", flag.image);
-                        }
-                        break;
+                        return map;
                     }
                 }
             }
         } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private void restoreOriginalAssetManagerSprites() {
+        Map<String, Image> map = getAssetManagerMap();
+        if (map != null && !originalAssetBackup.isEmpty()) {
+            for (String key : new String[]{
+                    "zombie", "basic_zombie", "normal_zombie", "conehead", "cone",
+                    "zombie_conehead", "buckethead", "bucket", "zombie_buckethead", "clicker"
+            }) {
+                if (originalAssetBackup.containsKey(key)) {
+                    map.put(key, originalAssetBackup.get(key));
+                }
+            }
+        }
+    }
+
+    private void syncChapter3SpritesToAssetManager(LoadedSprite mainIceWalker, LoadedSprite secondaryWight) {
+        Map<String, Image> map = getAssetManagerMap();
+        if (map == null || mainIceWalker == null || mainIceWalker.image == null) return;
+
+        Image mainImg = mainIceWalker.image;
+        Image secImg = (secondaryWight != null && secondaryWight.image != null) ? secondaryWight.image : mainImg;
+
+        map.put("ice_zombie", mainImg);
+        map.put("white_walker", mainImg);
+        map.put("ice_zombie_walk_slow_transparent", mainImg);
+        map.put("zombie", mainImg);
+        map.put("basic_zombie", mainImg);
+        map.put("normal_zombie", mainImg);
+        map.put("conehead", secImg);
+        map.put("cone", secImg);
+        map.put("zombie_conehead", secImg);
+        map.put("buckethead", secImg);
+        map.put("bucket", secImg);
+        map.put("zombie_buckethead", secImg);
+    }
+
+    private void syncZombieSpritesToAssetManager(LoadedSprite basic, LoadedSprite bucket, LoadedSprite cone, LoadedSprite flag) {
+        Map<String, Image> map = getAssetManagerMap();
+        if (map == null) return;
+
+        if (basic != null && basic.image != null) {
+            map.put("zombie", basic.image);
+            map.put("basic_zombie", basic.image);
+            map.put("normal_zombie", basic.image);
+            map.put("zombieidle", basic.image);
+        }
+        if (bucket != null && bucket.image != null) {
+            map.put("buckethead", bucket.image);
+            map.put("bucket", bucket.image);
+            map.put("bucket_zombie", bucket.image);
+            map.put("zombie_buckethead", bucket.image);
+            map.put("bucketidle", bucket.image);
+        }
+        if (cone != null && cone.image != null) {
+            map.put("conehead", cone.image);
+            map.put("cone", cone.image);
+            map.put("cone_zombie", cone.image);
+            map.put("zombie_conehead", cone.image);
+            map.put("coneidle", cone.image);
+        }
+        if (flag != null && flag.image != null) {
+            map.put("flag_zombie", flag.image);
+            map.put("flag", flag.image);
+            map.put("flagidle", flag.image);
         }
     }
 
@@ -1350,6 +1460,19 @@ public class GameView {
 
     private Image loadLawnImage(String mapKey) {
         Image defaultLawn = AssetManager.getImage("lawn");
+        int chapter = levelConfig.getChapter();
+
+        // Priority lookup for Chapter 3 map (lawn3.jpg / lawn3.png) even before LevelConfig is updated
+        if (chapter >= 3) {
+            Image ch3Registered = AssetManager.getImage("lawn3");
+            if (ch3Registered != null && !ch3Registered.isError() && ch3Registered.getWidth() > 0) {
+                return ch3Registered;
+            }
+            Image ch3File = searchLawnFileByTokens("lawn3", "winterfell", "snow_lawn", "ice_lawn");
+            if (ch3File != null) {
+                return ch3File;
+            }
+        }
 
         if (mapKey != null && !mapKey.isEmpty() && !"lawn".equalsIgnoreCase(mapKey)) {
             Image registered = AssetManager.getImage(mapKey);
@@ -1357,57 +1480,9 @@ public class GameView {
                 return registered;
             }
 
-            List<File> searchDirs = new ArrayList<>();
-            try {
-                URI codeUri = GameView.class.getProtectionDomain().getCodeSource().getLocation().toURI();
-                File cursor = new File(codeUri);
-                for (int i = 0; i < 4 && cursor != null; i++) {
-                    File imgDir = new File(cursor, "images");
-                    if (imgDir.exists() && imgDir.isDirectory() && !searchDirs.contains(imgDir)) {
-                        searchDirs.add(imgDir);
-                    }
-                    cursor = cursor.getParentFile();
-                }
-            } catch (Exception ignored) {
-            }
-
-            if (defaultLawn != null && defaultLawn.getUrl() != null) {
-                try {
-                    File lawnFile = new File(new URI(defaultLawn.getUrl()));
-                    File parent = lawnFile.getParentFile();
-                    if (parent != null && !searchDirs.contains(parent)) {
-                        searchDirs.add(parent);
-                    }
-                } catch (Exception ignored) {
-                }
-            }
-            searchDirs.add(new File("images"));
-
-            String keyLower = mapKey.toLowerCase(Locale.ROOT);
-            for (File dir : searchDirs) {
-                if (dir == null || !dir.exists() || !dir.isDirectory()) continue;
-                File[] matches = dir.listFiles((d, name) -> {
-                    String lower = name.toLowerCase(Locale.ROOT);
-                    return lower.contains(keyLower) || lower.contains("lawn2");
-                });
-                if (matches == null) continue;
-
-                for (File f : matches) {
-                    try (FileInputStream fis = new FileInputStream(f)) {
-                        Image img = new Image(fis);
-                        if (!img.isError() && img.getWidth() > 0) {
-                            System.out.println("[Chapter 2 Map Loaded] " + f.getAbsolutePath());
-                            return img;
-                        }
-                        String reason = (img.getException() != null) ? img.getException().getMessage() : "unknown decode error";
-                        System.err.println("[Chapter 2 Map Decode Error] " + f.getAbsolutePath()
-                                + " (" + inspectImageHeader(f) + ") -> " + reason);
-                    } catch (Exception ex) {
-                        System.err.println("[Chapter 2 Map IO Error] " + f.getAbsolutePath() + " -> " + ex.getMessage());
-                    }
-                }
-                System.err.println("[Chapter 2 Debug] Files in " + dir.getAbsolutePath() + ": "
-                        + Arrays.toString(dir.list()));
+            Image byKey = searchLawnFileByTokens(mapKey.toLowerCase(Locale.ROOT), "lawn2");
+            if (byKey != null) {
+                return byKey;
             }
         }
 
@@ -1415,6 +1490,63 @@ public class GameView {
 
         File f = new File("images/lawn.png");
         return f.exists() ? new Image(f.toURI().toString()) : null;
+    }
+
+    private Image searchLawnFileByTokens(String... tokens) {
+        Image defaultLawn = AssetManager.getImage("lawn");
+        List<File> searchDirs = new ArrayList<>();
+        try {
+            URI codeUri = GameView.class.getProtectionDomain().getCodeSource().getLocation().toURI();
+            File cursor = new File(codeUri);
+            for (int i = 0; i < 4 && cursor != null; i++) {
+                File imgDir = new File(cursor, "images");
+                if (imgDir.exists() && imgDir.isDirectory() && !searchDirs.contains(imgDir)) {
+                    searchDirs.add(imgDir);
+                }
+                cursor = cursor.getParentFile();
+            }
+        } catch (Exception ignored) {
+        }
+
+        if (defaultLawn != null && defaultLawn.getUrl() != null) {
+            try {
+                File lawnFile = new File(new URI(defaultLawn.getUrl()));
+                File parent = lawnFile.getParentFile();
+                if (parent != null && !searchDirs.contains(parent)) {
+                    searchDirs.add(parent);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        searchDirs.add(new File("images"));
+
+        for (File dir : searchDirs) {
+            if (dir == null || !dir.exists() || !dir.isDirectory()) continue;
+            File[] matches = dir.listFiles((d, name) -> {
+                String lower = name.toLowerCase(Locale.ROOT);
+                for (String token : tokens) {
+                    if (lower.contains(token)) return true;
+                }
+                return false;
+            });
+            if (matches == null) continue;
+
+            for (File f : matches) {
+                try (FileInputStream fis = new FileInputStream(f)) {
+                    Image img = new Image(fis);
+                    if (!img.isError() && img.getWidth() > 0) {
+                        System.out.println("[Chapter Map Loaded] " + f.getAbsolutePath());
+                        return img;
+                    }
+                    String reason = (img.getException() != null) ? img.getException().getMessage() : "unknown decode error";
+                    System.err.println("[Chapter Map Decode Error] " + f.getAbsolutePath()
+                            + " (" + inspectImageHeader(f) + ") -> " + reason);
+                } catch (Exception ex) {
+                    System.err.println("[Chapter Map IO Error] " + f.getAbsolutePath() + " -> " + ex.getMessage());
+                }
+            }
+        }
+        return null;
     }
 
     private String inspectImageHeader(File f) {
@@ -2409,7 +2541,7 @@ public class GameView {
 
         VBox book = new VBox(12);
         book.setMaxWidth(560);
-        book.setMaxHeight(460);
+        book.setMaxHeight(440);
         book.setAlignment(Pos.CENTER);
         book.setPadding(new Insets(22, 28, 22, 28));
         book.setStyle("-fx-background-color: linear-gradient(to bottom, #fef3c7, #f5deb3);"
@@ -2425,7 +2557,6 @@ public class GameView {
         entries.getChildren().addAll(
                 createAlmanacRow("sunflower", "Sunflower (50 Sun)", "Produces extra Sun energy every few seconds to fund your defense."),
                 createAlmanacRow("peashooter", "Peashooter (100 Sun)", "Your frontline defender—fires peas down its lane whenever a zombie appears."),
-                createAlmanacRow("snow_pea", "Snow Pea (175 Sun)", "Fires frozen peas that damage and chill zombies, slowing them by 50%."),
                 createAlmanacRow("wallnut", "Wall-nut (50 Sun)", "High-durability shell that blocks and stalls advancing zombies."),
                 createAlmanacRow("cherry_bomb", "Cherry Bomb (150 Sun)", "Detonates on contact, blasting all zombies in a 3×3 area.")
         );
@@ -2774,9 +2905,18 @@ public class GameView {
                 ? LevelConfig.forUser(currentUser)
                 : LevelConfig.nextLevel(levelConfig);
 
-        String bannerText = (levelConfig.getChapter() == 1 && levelConfig.getStage() == 5)
-                ? "CHAPTER 1 COMPLETE! NEXT: DAY 2-1"
-                : "DAY " + levelConfig.getLevelCode() + " COMPLETED!";
+        int ch = levelConfig.getChapter();
+        int st = levelConfig.getStage();
+        String bannerText;
+        if (ch == 1 && st == 5) {
+            bannerText = "CHAPTER 1 COMPLETE! NEXT: DAY 2-1";
+        } else if (ch == 2 && st == 5) {
+            bannerText = "CHAPTER 2 COMPLETE! NEXT: DAY 3-1";
+        } else if (ch == 3 && st == 5) {
+            bannerText = "CHAPTER 3 COMPLETE! THE LONG NIGHT IS OVER!";
+        } else {
+            bannerText = "DAY " + levelConfig.getLevelCode() + " COMPLETED!";
+        }
 
         endStatusBanner.setText(bannerText);
         endStatusBanner.setVisible(true);
@@ -2961,7 +3101,7 @@ public class GameView {
     }
 
     private void updateClickerAudio(double dt) {
-        if (levelConfig.getChapter() < 2 || clickerSoundsPlayed >= maxClickerSoundsThisLevel) {
+        if (levelConfig.getChapter() != 2 || clickerSoundsPlayed >= maxClickerSoundsThisLevel) {
             return;
         }
 
@@ -3010,14 +3150,14 @@ public class GameView {
                 if (typeName.contains("CLICKER")) {
                     return true;
                 }
-                if (levelConfig.getChapter() >= 2
+                if (levelConfig.getChapter() == 2
                         && (typeName.contains("BASIC") || typeName.contains("NORMAL") || typeName.contains("REGULAR"))) {
                     return true;
                 }
             }
         } catch (Exception ignored) {
         }
-        return levelConfig.getChapter() >= 2 && "ZOMBIE".equals(className);
+        return levelConfig.getChapter() == 2 && "ZOMBIE".equals(className);
     }
 
     private void updateHud() {

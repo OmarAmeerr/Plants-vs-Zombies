@@ -5,6 +5,7 @@ import com.pvz.model.zombies.ClickerZombie;
 import com.pvz.model.zombies.ConeZombie;
 import com.pvz.model.zombies.DefaultZombie;
 import com.pvz.model.zombies.HelmetZombie;
+import com.pvz.model.zombies.WhiteWalkerZombie;
 import com.pvz.model.zombies.Zombie;
 import com.pvz.model.zombies.ZombieType;
 
@@ -86,9 +87,14 @@ public class WaveManager {
     }
 
     private void spawnWeightedZombie(GameBoard board, LevelConfig.WaveSpec activeWave, int row, double xOffset) {
-        ZombieType type = (chapter >= 2)
-                ? ZombieType.CLICKER
-                : pickWeightedType(activeWave.getWeights());
+        ZombieType type;
+        if (chapter >= 3) {
+            type = ZombieType.WHITE_WALKER;
+        } else if (chapter == 2) {
+            type = ZombieType.CLICKER;
+        } else {
+            type = pickWeightedType(activeWave.getWeights());
+        }
         double spawnX = GameConstants.LAWN_WIDTH + 10.0 + xOffset;
 
         Zombie zombie = switch (type) {
@@ -96,6 +102,7 @@ public class WaveManager {
             case CONE -> new ConeZombie(spawnX, row);
             case HELMET -> new HelmetZombie(spawnX, row);
             case CLICKER -> new ClickerZombie(spawnX, row);
+            case WHITE_WALKER -> new WhiteWalkerZombie(spawnX, row);
         };
 
         board.addZombie(zombie);

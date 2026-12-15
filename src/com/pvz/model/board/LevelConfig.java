@@ -283,6 +283,84 @@ public class LevelConfig {
         );
     }
 
+    // ================= CHAPTER 3: DAY 3-1 THROUGH DAY 3-5 (WHITE WALKERS ONLY) =================
+
+    public static LevelConfig day3_1() {
+        return new LevelConfig(
+                3, 1, "Day 3-1: Winterfell Courtyard",
+                "lawn3", "grasswalk",
+                10.0, 9.2,
+                List.of(
+                        new WaveSpec("WAVE 1: FROST SCOUTS", 6, 9.5, 0.72, 0.0,
+                                Map.of(ZombieType.WHITE_WALKER, 100)),
+                        new WaveSpec("FINAL WAVE: BEYOND THE WALL!", 8, 8.0, 0.65, 0.15,
+                                Map.of(ZombieType.WHITE_WALKER, 100))
+                )
+        );
+    }
+
+    public static LevelConfig day3_2() {
+        return new LevelConfig(
+                3, 2, "Day 3-2: Northern Bastion",
+                "lawn3", "grasswalk",
+                9.0, 9.5,
+                List.of(
+                        new WaveSpec("WAVE 1: CHILL VANGUARD", 8, 8.5, 0.68, 0.10,
+                                Map.of(ZombieType.WHITE_WALKER, 100)),
+                        new WaveSpec("FINAL WAVE: FROZEN MARCH!", 10, 7.2, 0.60, 0.20,
+                                Map.of(ZombieType.WHITE_WALKER, 100))
+                )
+        );
+    }
+
+    public static LevelConfig day3_3() {
+        return new LevelConfig(
+                3, 3, "Day 3-3: Direwolf Gate",
+                "lawn3", "grasswalk",
+                8.5, 9.5,
+                List.of(
+                        new WaveSpec("WAVE 1: FIRST WAVE", 8, 8.0, 0.68, 0.10,
+                                Map.of(ZombieType.WHITE_WALKER, 100)),
+                        new WaveSpec("WAVE 2: GLACIAL HORDE!", 10, 6.8, 0.60, 0.20,
+                                Map.of(ZombieType.WHITE_WALKER, 100)),
+                        new WaveSpec("FINAL WAVE: WINTER'S WRATH!", 12, 5.8, 0.55, 0.25,
+                                Map.of(ZombieType.WHITE_WALKER, 100))
+                )
+        );
+    }
+
+    public static LevelConfig day3_4() {
+        return new LevelConfig(
+                3, 4, "Day 3-4: Blizzard Siege",
+                "lawn3", "grasswalk",
+                8.0, 9.8,
+                List.of(
+                        new WaveSpec("WAVE 1: SNOWFALL ADVANCE", 10, 7.4, 0.65, 0.15,
+                                Map.of(ZombieType.WHITE_WALKER, 100)),
+                        new WaveSpec("WAVE 2: ICE SPEAR LEGION!", 12, 6.2, 0.58, 0.25,
+                                Map.of(ZombieType.WHITE_WALKER, 100)),
+                        new WaveSpec("FINAL WAVE: BREACH AT THE WALL!", 15, 5.2, 0.52, 0.30,
+                                Map.of(ZombieType.WHITE_WALKER, 100))
+                )
+        );
+    }
+
+    public static LevelConfig day3_5() {
+        return new LevelConfig(
+                3, 5, "Day 3-5: The Long Night",
+                "lawn3", "grasswalk",
+                7.0, 10.0,
+                List.of(
+                        new WaveSpec("WAVE 1: DEAD OF WINTER", 12, 6.8, 0.62, 0.20,
+                                Map.of(ZombieType.WHITE_WALKER, 100)),
+                        new WaveSpec("WAVE 2: ARMY OF THE DEAD!", 15, 5.6, 0.55, 0.30,
+                                Map.of(ZombieType.WHITE_WALKER, 100)),
+                        new WaveSpec("FINAL WAVE: THE LONG NIGHT!", 18, 4.6, 0.50, 0.35,
+                                Map.of(ZombieType.WHITE_WALKER, 100))
+                )
+        );
+    }
+
     public static LevelConfig chapter1Level(int stage) {
         return switch (stage) {
             case 2 -> day1_2();
@@ -303,8 +381,21 @@ public class LevelConfig {
         };
     }
 
+    public static LevelConfig chapter3Level(int stage) {
+        return switch (stage) {
+            case 2 -> day3_2();
+            case 3 -> day3_3();
+            case 4 -> day3_4();
+            case 5 -> day3_5();
+            default -> day3_1();
+        };
+    }
+
     public static LevelConfig forChapterAndStage(int chapter, int stage) {
-        if (chapter >= 2) {
+        if (chapter >= 3) {
+            return chapter3Level(stage);
+        }
+        if (chapter == 2) {
             return chapter2Level(stage);
         }
         return chapter1Level(stage);
@@ -325,10 +416,10 @@ public class LevelConfig {
         int st = current.getStage();
         if (st < 5) {
             return forChapterAndStage(ch, st + 1);
-        } else if (ch < 2) {
+        } else if (ch < 3) {
             return forChapterAndStage(ch + 1, 1);
         }
-        return day2_5();
+        return day3_5();
     }
 
     // Legacy factory methods kept for compatibility

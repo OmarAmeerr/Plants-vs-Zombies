@@ -4,5 +4,6 @@ public enum ZombieType {
     DEFAULT,
     CONE,
     HELMET,
-    CLICKER
+    CLICKER,
+    WHITE_WALKER
 }

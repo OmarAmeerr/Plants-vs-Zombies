@@ -188,7 +188,7 @@ public class MenuView {
         });
         mainCanvas.getChildren().add(adventureHotspot);
 
-        // 4b. TEMPORARY LEVEL CHOOSER (Chapter 1: 1-1..1-5 & Chapter 2: 2-1..2-5)
+        // 4b. LEVEL CHOOSER (Chapter 1: 1-1..1-5, Chapter 2: 2-1..2-5, Chapter 3: 3-1..3-5)
         mainCanvas.getChildren().add(buildTemporaryLevelChooser());
 
         // 5. Three Flower Pots at bottom-right -> OPTIONS / HELP / QUiT
@@ -236,9 +236,14 @@ public class MenuView {
         chooserBox.setRotate(4.8);
         chooserBox.setAlignment(Pos.CENTER);
 
-        for (int chapter = 1; chapter <= 2; chapter++) {
+        for (int chapter = 1; chapter <= 3; chapter++) {
             HBox row = new HBox(6);
             row.setAlignment(Pos.CENTER);
+            if (chapter == 3) {
+                // Aligns 3-1..3-5 inside the dark tombstone slab directly beneath 2-1..2-5
+                VBox.setMargin(row, new Insets(14, 0, 0, 0));
+            }
+
             for (int stage = 1; stage <= 5; stage++) {
                 final int ch = chapter;
                 final int st = stage;
@@ -360,8 +365,8 @@ public class MenuView {
 
         Label body = new Label(
                 "• Click falling Suns and plant Sunflowers to gather Sun energy.\n" +
-                "• Complete Chapter 1 (Day 1-1 to 1-5) to unlock Chapter 2 (Day 2-1 to 2-5)!\n" +
-                "• Place Wall-nuts in front to stall Zombies and use Cherry Bombs for large crowds.\n" +
+                "• Conquer Chapter 1 (1-1 to 1-5), Chapter 2 (2-1 to 2-5), and Chapter 3: Beyond the Wall (3-1 to 3-5)!\n" +
+                "• Place Wall-nuts in front to stall Zombies and White Walkers, and use Cherry Bombs for large crowds.\n" +
                 "• Use the Shovel tool to dig up plants and rearrange your defense."
         );
         body.setFont(Font.font("Trebuchet MS", FontWeight.BOLD, 14));

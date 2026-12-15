@@ -36,6 +36,19 @@ public class AssetManager {
             Map.entry("zombie_bloater", List.of("zombiebloater", "bloater", "bloaterwalk", "bloateridle")),
             Map.entry("zombie_bloater_eat", List.of("zombiebloatereat", "bloaterattack", "bloatereat")),
 
+            // Chapter 3: White Walker / Ice Zombie
+            Map.entry("zombie_white_walker", List.of(
+                    "zombiewhitewalker", "whitewalker", "icezombie",
+                    "icezombiewalkslowtransparent", "icezombiewalk", "icezombieidle",
+                    "frostzombie", "winterzombie"
+            )),
+            Map.entry("zombie_white_walker_eat", List.of(
+                    "zombiewhitewalkereat", "whitewalkerattack", "whitewalkereat",
+                    "icezombieattack", "icezombieeat",
+                    "icezombiewalkslowtransparent", "icezombiewalk", "icezombieidle",
+                    "whitewalker", "icezombie"
+            )),
+
             Map.entry("pea", List.of("pea", "peanormal", "peanormal0")),
             Map.entry("frozen_pea", List.of("frozenpea", "icepea", "peafrozen")),
             Map.entry("pea_splat", List.of("peasplat", "peabullethit", "splat")),
@@ -45,6 +58,7 @@ public class AssetManager {
             Map.entry("shovel", List.of("shovel")),
             Map.entry("lawn", List.of("lawn", "background1", "frontyard")),
             Map.entry("lawn2", List.of("lawn2", "background2")),
+            Map.entry("lawn3", List.of("lawn3", "background3", "winterfell", "beyondthewall", "snowlawn")),
             Map.entry("menu_bg", List.of("menubg", "selectorscreen", "titlescreen")),
             Map.entry("logo", List.of("logo", "pvzlogo")),
             Map.entry("card_sunflower", List.of("cardsunflower", "sunflowercard")),
@@ -102,6 +116,17 @@ public class AssetManager {
             if (match != null) {
                 Image img = new Image(match.toURI().toString());
                 if (!img.isError()) return img;
+            }
+        }
+
+        // Partial-match fallback (e.g. if the file in images/ is named ice_zombie_anything.gif)
+        for (String term : candidates) {
+            if (term.length() < 6) continue;
+            for (Map.Entry<String, File> entry : DISK_INDEX.entrySet()) {
+                if (entry.getKey().contains(term)) {
+                    Image img = new Image(entry.getValue().toURI().toString());
+                    if (!img.isError()) return img;
+                }
             }
         }
         return null;
