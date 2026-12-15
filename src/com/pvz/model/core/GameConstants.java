@@ -14,6 +14,10 @@ public final class GameConstants {
     public static final int LAWN_HEIGHT = ROWS * TILE_HEIGHT;
     public static final double ZOMBIE_SPAWN_X = LAWN_WIDTH + 20.0;
 
+    // Campaign Structure
+    public static final int MAX_CHAPTER = 3;
+    public static final int STAGES_PER_CHAPTER = 5;
+
     // Economy & Sun Settings
     public static final int STARTING_SUN = 150;
     public static final int INITIAL_SUN = 150;
@@ -29,6 +33,7 @@ public final class GameConstants {
 
     // Storage
     public static final String USERS_FILE = "data/users.txt";
+    public static final String PROGRESS_FILE = "data/progress.txt";
 
     // Grid Coordinate Helpers
     public static double colToX(int col) {
