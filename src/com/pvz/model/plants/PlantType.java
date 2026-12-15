@@ -3,6 +3,7 @@ package com.pvz.model.plants;
 public enum PlantType {
     SUNFLOWER("Sunflower", 50, 5.0),
     PEASHOOTER("Peashooter", 100, 5.0),
+    SNOW_PEA("Snow Pea", 175, 5.0),
     WALLNUT("Wall-Nut", 50, 12.0),
     CHERRY_BOMB("Cherry Bomb", 150, 20.0);
 

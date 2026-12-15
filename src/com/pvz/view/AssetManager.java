@@ -13,26 +13,52 @@ public class AssetManager {
     private static final Map<String, List<String>> ALIASES = Map.ofEntries(
             Map.entry("sunflower", List.of("sunflower")),
             Map.entry("peashooter", List.of("peashooter")),
+            Map.entry("snow_pea", List.of("snowpea", "snowpeashooter", "frozenpeashooter")),
             Map.entry("wallnut", List.of("wallnut", "walnut")),
-            Map.entry("wallnut_cracked1", List.of("wallnutcracked1", "walnutcracked1")),
-            Map.entry("wallnut_cracked2", List.of("wallnutcracked2", "walnutcracked2")),
+            Map.entry("wallnut_cracked1", List.of("wallnutcracked1", "walnutcracked1", "wallnutcracked1gif")),
+            Map.entry("wallnut_cracked2", List.of("wallnutcracked2", "walnutcracked2", "wallnutcracked2gif")),
             Map.entry("cherry_bomb", List.of("cherrybomb", "cherry")),
-            Map.entry("zombie_default", List.of("zombiedefault", "zombie", "normalzombie")),
+            Map.entry("zombie_default", List.of("zombiedefault", "zombie", "normalzombie", "zombieidle")),
             Map.entry("zombie_default_eat", List.of("zombiedefaulteat", "zombieattack", "zombieeat")),
-            Map.entry("zombie_cone", List.of("zombiecone", "coneheadzombie", "conezombie")),
+            Map.entry("zombie_cone", List.of("zombiecone", "coneheadzombie", "conezombie", "coneidle")),
             Map.entry("zombie_cone_eat", List.of("zombieconeeat", "coneheadzombieattack", "conezombieeat")),
-            Map.entry("zombie_helmet", List.of("zombiehelmet", "bucketheadzombie", "bucketzombie")),
+            Map.entry("zombie_helmet", List.of("zombiehelmet", "bucketheadzombie", "bucketzombie", "bucketidle")),
             Map.entry("zombie_helmet_eat", List.of("zombiehelmeteat", "bucketheadzombieattack", "bucketzombieeat")),
-            Map.entry("zombie_clicker", List.of("zombieclicker", "clickerwalkb", "clickerwalk", "clicker")),
-            Map.entry("zombie_clicker_eat", List.of("zombieclickereat", "clickerattack", "clickereat", "clickerwalkb", "clickerwalk", "clicker")),
             Map.entry("zombie_die", List.of("zombiedie", "zombiedeath")),
+
+            // Chapter 2: Clicker & Infected Types
+            Map.entry("zombie_clicker", List.of("zombieclicker", "clicker", "clickerwalkb", "clickerwalk", "clickeridle")),
+            Map.entry("zombie_clicker_eat", List.of("zombieclickereat", "clickerattack", "clickereat", "clickerbite", "clickerwalkb", "clickeridle")),
+            Map.entry("zombie_runner", List.of("zombierunner", "runner", "runnerwalk", "runneridle", "stalker")),
+            Map.entry("zombie_runner_eat", List.of("zombierunnereat", "runnerattack", "runnereat", "stalkereat")),
+            Map.entry("zombie_shambler", List.of("zombieshambler", "shambler", "shamblerwalk", "shambleridle")),
+            Map.entry("zombie_shambler_eat", List.of("zombieshamblereat", "shamblerattack", "shamblereat")),
+            Map.entry("zombie_bloater", List.of("zombiebloater", "bloater", "bloaterwalk", "bloateridle")),
+            Map.entry("zombie_bloater_eat", List.of("zombiebloatereat", "bloaterattack", "bloatereat")),
+
+            // Chapter 3: White Walker / Ice Zombie
+            Map.entry("zombie_white_walker", List.of(
+                    "zombiewhitewalker", "whitewalker", "icezombie",
+                    "icezombiewalkslowtransparent", "icezombiewalk", "icezombieidle",
+                    "frostzombie", "winterzombie"
+            )),
+            Map.entry("zombie_white_walker_eat", List.of(
+                    "zombiewhitewalkereat", "whitewalkerattack", "whitewalkereat",
+                    "icezombieattack", "icezombieeat",
+                    "icezombiewalkslowtransparent", "icezombiewalk", "icezombieidle",
+                    "whitewalker", "icezombie"
+            )),
+
             Map.entry("pea", List.of("pea", "peanormal", "peanormal0")),
+            Map.entry("frozen_pea", List.of("frozenpea", "icepea", "peafrozen")),
             Map.entry("pea_splat", List.of("peasplat", "peabullethit", "splat")),
             Map.entry("boom", List.of("boom", "explosion", "cherryboom")),
             Map.entry("sun", List.of("sun")),
             Map.entry("lawnmower", List.of("lawnmower", "mower")),
             Map.entry("shovel", List.of("shovel")),
             Map.entry("lawn", List.of("lawn", "background1", "frontyard")),
+            Map.entry("lawn2", List.of("lawn2", "background2")),
+            Map.entry("lawn3", List.of("lawn3", "background3", "winterfell", "beyondthewall", "snowlawn")),
             Map.entry("menu_bg", List.of("menubg", "selectorscreen", "titlescreen")),
             Map.entry("logo", List.of("logo", "pvzlogo")),
             Map.entry("card_sunflower", List.of("cardsunflower", "sunflowercard")),
@@ -90,6 +116,17 @@ public class AssetManager {
             if (match != null) {
                 Image img = new Image(match.toURI().toString());
                 if (!img.isError()) return img;
+            }
+        }
+
+        // Partial-match fallback (e.g. if the file in images/ is named ice_zombie_anything.gif)
+        for (String term : candidates) {
+            if (term.length() < 6) continue;
+            for (Map.Entry<String, File> entry : DISK_INDEX.entrySet()) {
+                if (entry.getKey().contains(term)) {
+                    Image img = new Image(entry.getValue().toURI().toString());
+                    if (!img.isError()) return img;
+                }
             }
         }
         return null;
