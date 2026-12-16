@@ -28,8 +28,11 @@ public class CreditsView {
     // Edit these entries with your team members' names and roles
     private static final List<CreditSection> CREDIT_SECTIONS = List.of(
             new CreditSection("DEVELOPMENT TEAM", List.of(
-                    "Team Lead & Creative Design — Omar Ameer",
-                    "Lead Developer — Big Maro"
+                    "Omar Ameer",
+                    "Israa Mohamed",
+                    "Tarek Mohamed",
+                    "Ibrahim Mohamed",
+                    "Ali Elmaghraby"
             )),
             new CreditSection("SPECIAL THANKS & TECHNOLOGY", List.of(
                     "Built with Java & JavaFX",
