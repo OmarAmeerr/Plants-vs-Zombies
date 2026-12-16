@@ -2,6 +2,7 @@ package com.pvz.view;
 
 import com.pvz.MainApp;
 import com.pvz.model.board.LevelConfig;
+import com.pvz.model.core.GameConstants;
 import com.pvz.model.user.Role;
 import com.pvz.model.user.User;
 import javafx.animation.FadeTransition;
@@ -10,12 +11,12 @@ import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -28,13 +29,15 @@ import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
 
 import java.io.File;
-import java.util.LinkedHashMap;
+import java.net.URI;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 public class MenuView {
-    private static final double WIDTH = 1024.0;
-    private static final double HEIGHT = 640.0;
+    private static final double WIDTH = GameConstants.WINDOW_WIDTH;
+    private static final double HEIGHT = GameConstants.WINDOW_HEIGHT;
 
     private final MainApp app;
     private final User currentUser;
@@ -47,13 +50,10 @@ public class MenuView {
     private Pane mainCanvas;
     private Label toastLabel;
     private PauseTransition toastTimer;
-    private boolean muted = false;
-    private int selectedChapter = 1;
-    private int selectedStage = 1;
 
     private Label dayLeftDigit;
     private Label dayRightDigit;
-    private final Map<String, StackPane> levelButtons = new LinkedHashMap<>();
+    private Node activeOverlay;
 
     public MenuView(MainApp app, User currentUser) {
         this.app = app;
@@ -62,10 +62,6 @@ public class MenuView {
         this.signHandFontSmall = loadSignHandFont(12.5);
         this.signHandFontLarge = loadSignHandFont(19.0);
         this.flowerPotFont = loadFlowerPotFont(16.0);
-        if (currentUser != null) {
-            this.selectedChapter = currentUser.getCurrentChapter();
-            this.selectedStage = currentUser.getCurrentStage();
-        }
     }
 
     public Parent createView() {
@@ -75,7 +71,7 @@ public class MenuView {
         mainCanvas = new Pane();
         mainCanvas.setPrefSize(WIDTH, HEIGHT);
 
-        // 1. Clean PvZ Yard, Wooden Sign & Tombstone Artwork
+        // 1. Main Menu Artwork (loads images/mm.png first, falls back to existing menu_bg)
         Image bgImg = loadMenuBackground();
         if (bgImg != null) {
             ImageView bgView = new ImageView(bgImg);
@@ -125,7 +121,7 @@ public class MenuView {
         });
         mainCanvas.getChildren().add(switchUserPlank);
 
-        // Optional: Small bottom-left wooden tag -> Admin Panel (only shown for ADMIN role)
+        // 4. Optional Admin wooden tag (only shown for ADMIN role)
         if (currentUser != null && currentUser.getRole() == Role.ADMIN) {
             StackPane adminTag = new StackPane();
             adminTag.setLayoutX(58);
@@ -149,8 +145,8 @@ public class MenuView {
             mainCanvas.getChildren().add(adminTag);
         }
 
-        // 4. Tombstone Top Arch: "DAY <Chapter> - <Stage>" badge + polygon hotspot aligned to the ADVENTURE slab
-        dayLeftDigit = new Label(String.valueOf(selectedChapter));
+        // 5. Tombstone Top Arch: "DAY <Chapter> - <Stage>" synced to saved user progress
+        dayLeftDigit = new Label("1");
         dayLeftDigit.setLayoutX(732);
         dayLeftDigit.setLayoutY(73);
         dayLeftDigit.setRotate(3.5);
@@ -159,7 +155,7 @@ public class MenuView {
         dayLeftDigit.setEffect(createOutlineShadow());
         dayLeftDigit.setMouseTransparent(true);
 
-        dayRightDigit = new Label(String.valueOf(selectedStage));
+        dayRightDigit = new Label("1");
         dayRightDigit.setLayoutX(763);
         dayRightDigit.setLayoutY(74);
         dayRightDigit.setRotate(3.5);
@@ -168,35 +164,71 @@ public class MenuView {
         dayRightDigit.setEffect(createOutlineShadow());
         dayRightDigit.setMouseTransparent(true);
 
+        refreshProgressDisplay();
         mainCanvas.getChildren().addAll(dayLeftDigit, dayRightDigit);
 
-        Polygon adventureHotspot = new Polygon(
-                528.0, 108.0,
-                680.0, 104.0,
-                762.0, 107.0,
-                768.0, 114.0,
-                924.0, 126.0,
-                912.0, 205.0,
-                525.0, 174.0
+        // 6. Tombstone Slab 1: ADVENTURE (resumes where the user last stopped playing)
+        Polygon adventureHotspot = createSlabHotspot(
+                new double[]{
+                        528.0, 108.0,
+                        680.0, 104.0,
+                        762.0, 107.0,
+                        768.0, 114.0,
+                        924.0, 126.0,
+                        912.0, 205.0,
+                        525.0, 174.0
+                },
+                Color.rgb(254, 240, 138, 0.16),
+                () -> {
+                    SoundManager.playSfx("points");
+                    app.showGame(currentUser, LevelConfig.forUser(currentUser));
+                }
         );
-        adventureHotspot.setFill(Color.TRANSPARENT);
-        adventureHotspot.setStroke(null);
-        adventureHotspot.setCursor(Cursor.HAND);
-        adventureHotspot.setOnMouseClicked(e -> {
-            SoundManager.playSfx("points");
-            app.showGame(currentUser, LevelConfig.forChapterAndStage(selectedChapter, selectedStage));
-        });
-        mainCanvas.getChildren().add(adventureHotspot);
 
-        // 4b. LEVEL CHOOSER (Chapter 1: 1-1..1-5, Chapter 2: 2-1..2-5, Chapter 3: 3-1..3-5)
-        mainCanvas.getChildren().add(buildTemporaryLevelChooser());
+        // 7. Tombstone Slab 2: CHAPTERS (opens Chapter Selection view)
+        Polygon chaptersHotspot = createSlabHotspot(
+                new double[]{
+                        526.0, 185.0,
+                        916.0, 225.0,
+                        904.0, 300.0,
+                        526.0, 259.0
+                },
+                Color.rgb(254, 240, 138, 0.14),
+                () -> {
+                    SoundManager.playSfx("points");
+                    openChapterSelect();
+                }
+        );
 
-        // 5. Three Flower Pots at bottom-right -> OPTIONS / HELP / QUiT
+// 8. Tombstone Slab 4: CREDITS (opens Credits view)
+        Polygon creditsHotspot = createSlabHotspot(
+                new double[]{
+                        539.0, 354.0,
+                        870.0, 404.0,
+                        854.0, 467.0,
+                        544.0, 413.0
+                },
+                Color.rgb(254, 240, 138, 0.14),
+                () -> {
+                    SoundManager.playSfx("points");
+                    openCredits();
+                }
+        );
+
+        mainCanvas.getChildren().addAll(adventureHotspot, chaptersHotspot, creditsHotspot);
+
+        // 9. Three Flower Pots at bottom-right -> OPTIONS / HELP / QUiT
         mainCanvas.getChildren().addAll(
                 createFlowerPotHotspot("OPTIONS", 713, 512, 104, 58, -6.0, () -> {
-                    muted = !muted;
-                    SoundManager.playSfx("points");
-                    showWoodenToast(muted ? "Audio Muted (SFX Paused)" : "Audio Enabled!");
+                    SoundManager.toggleMute();
+                    boolean nowMuted = SoundManager.isMuted();
+                    if (nowMuted) {
+                        SoundManager.pauseMusic();
+                    } else {
+                        SoundManager.resumeMusic();
+                        SoundManager.playSfx("points");
+                    }
+                    showWoodenToast(nowMuted ? "Audio Muted" : "Audio Enabled!");
                 }),
                 createFlowerPotHotspot("HELP", 817, 534, 88, 60, 2.0, () -> {
                     SoundManager.playSfx("points");
@@ -208,7 +240,7 @@ public class MenuView {
                 })
         );
 
-        // 6. Floating wooden notification banner
+        // 10. Floating wooden notification banner
         toastLabel = new Label("");
         toastLabel.setStyle(
                 "-fx-background-color: linear-gradient(to bottom, #7c4d25, #4e2e14);" +
@@ -227,89 +259,61 @@ public class MenuView {
         return rootStack;
     }
 
-    private VBox buildTemporaryLevelChooser() {
-        levelButtons.clear();
+    private Polygon createSlabHotspot(double[] points, Color hoverFill, Runnable onClick) {
+        Polygon poly = new Polygon(points);
+        poly.setFill(Color.TRANSPARENT);
+        poly.setStroke(Color.TRANSPARENT);
+        poly.setStrokeWidth(2.0);
+        poly.setCursor(Cursor.HAND);
 
-        VBox chooserBox = new VBox(6);
-        chooserBox.setLayoutX(530);
-        chooserBox.setLayoutY(194);
-        chooserBox.setRotate(4.8);
-        chooserBox.setAlignment(Pos.CENTER);
-
-        for (int chapter = 1; chapter <= 3; chapter++) {
-            HBox row = new HBox(6);
-            row.setAlignment(Pos.CENTER);
-            if (chapter == 3) {
-                // Aligns 3-1..3-5 inside the dark tombstone slab directly beneath 2-1..2-5
-                VBox.setMargin(row, new Insets(14, 0, 0, 0));
-            }
-
-            for (int stage = 1; stage <= 5; stage++) {
-                final int ch = chapter;
-                final int st = stage;
-                String code = ch + "-" + st;
-
-                StackPane btn = new StackPane();
-                btn.setPrefSize(68, 32);
-                btn.setCursor(Cursor.HAND);
-
-                Label lbl = new Label(code);
-                lbl.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 14));
-                lbl.setTextFill(Color.WHITE);
-                lbl.setEffect(createOutlineShadow());
-                btn.getChildren().add(lbl);
-
-                btn.setOnMouseClicked(e -> {
-                    SoundManager.playSfx("points");
-                    selectLevel(ch, st);
-                    if (e.getClickCount() >= 2) {
-                        app.showGame(currentUser, LevelConfig.forChapterAndStage(ch, st));
-                    }
-                });
-
-                levelButtons.put(code, btn);
-                row.getChildren().add(btn);
-            }
-            chooserBox.getChildren().add(row);
-        }
-
-        refreshLevelChooserStyles();
-        return chooserBox;
+        poly.setOnMouseEntered(e -> {
+            poly.setFill(hoverFill);
+            poly.setStroke(Color.rgb(254, 240, 138, 0.45));
+        });
+        poly.setOnMouseExited(e -> {
+            poly.setFill(Color.TRANSPARENT);
+            poly.setStroke(Color.TRANSPARENT);
+        });
+        poly.setOnMouseClicked(e -> onClick.run());
+        return poly;
     }
 
-    private void selectLevel(int chapter, int stage) {
-        this.selectedChapter = chapter;
-        this.selectedStage = stage;
-        if (currentUser != null) {
-            currentUser.setProgress(chapter, stage);
-        }
+    private void refreshProgressDisplay() {
+        int ch = (currentUser != null) ? currentUser.getCurrentChapter() : 1;
+        int st = (currentUser != null) ? currentUser.getCurrentStage() : 1;
         if (dayLeftDigit != null) {
-            dayLeftDigit.setText(String.valueOf(chapter));
+            dayLeftDigit.setText(String.valueOf(ch));
         }
         if (dayRightDigit != null) {
-            dayRightDigit.setText(String.valueOf(stage));
+            dayRightDigit.setText(String.valueOf(st));
         }
-        refreshLevelChooserStyles();
     }
 
-    private void refreshLevelChooserStyles() {
-        String activeCode = selectedChapter + "-" + selectedStage;
-        for (Map.Entry<String, StackPane> entry : levelButtons.entrySet()) {
-            boolean selected = entry.getKey().equals(activeCode);
-            if (selected) {
-                entry.getValue().setStyle(
-                        "-fx-background-color: linear-gradient(to bottom, #65a30d, #3f6212);" +
-                        "-fx-border-color: #fef08a; -fx-border-width: 2.2;" +
-                        "-fx-background-radius: 7; -fx-border-radius: 7;"
-                );
-            } else {
-                entry.getValue().setStyle(
-                        "-fx-background-color: linear-gradient(to bottom, #4b5563, #27272a);" +
-                        "-fx-border-color: #9ca3af; -fx-border-width: 1.8;" +
-                        "-fx-background-radius: 7; -fx-border-radius: 7;"
-                );
-            }
+    private void openChapterSelect() {
+        closeActiveOverlay();
+        ChapterSelectView chapterView = new ChapterSelectView(
+                app,
+                currentUser,
+                this::closeActiveOverlay,
+                this::refreshProgressDisplay
+        );
+        activeOverlay = chapterView.createView();
+        rootStack.getChildren().add(activeOverlay);
+    }
+
+    private void openCredits() {
+        closeActiveOverlay();
+        CreditsView creditsView = new CreditsView(this::closeActiveOverlay);
+        activeOverlay = creditsView.createView();
+        rootStack.getChildren().add(activeOverlay);
+    }
+
+    private void closeActiveOverlay() {
+        if (activeOverlay != null) {
+            rootStack.getChildren().remove(activeOverlay);
+            activeOverlay = null;
         }
+        refreshProgressDisplay();
     }
 
     private StackPane createFlowerPotHotspot(String text, double x, double y,
@@ -364,10 +368,10 @@ public class MenuView {
         title.setTextFill(Color.web("#78350f"));
 
         Label body = new Label(
+                "• Click ADVENTURE to resume right where you left off.\n" +
+                "• Click CHAPTERS to jump into any stage across Chapter 1 (1-1 to 1-5), Chapter 2 (2-1 to 2-5), and Chapter 3 (3-1 to 3-5).\n" +
                 "• Click falling Suns and plant Sunflowers to gather Sun energy.\n" +
-                "• Conquer Chapter 1 (1-1 to 1-5), Chapter 2 (2-1 to 2-5), and Chapter 3: Beyond the Wall (3-1 to 3-5)!\n" +
-                "• Place Wall-nuts in front to stall Zombies and White Walkers, and use Cherry Bombs for large crowds.\n" +
-                "• Use the Shovel tool to dig up plants and rearrange your defense."
+                "• Place Wall-nuts in front to stall enemies, use Cherry Bombs for crowds, and use the Shovel to rearrange plants."
         );
         body.setFont(Font.font("Trebuchet MS", FontWeight.BOLD, 14));
         body.setTextFill(Color.web("#451a03"));
@@ -398,16 +402,67 @@ public class MenuView {
     }
 
     private Image loadMenuBackground() {
+        // 1. Check AssetManager for the new menu image first
+        Image mmAsset = AssetManager.getImage("mm");
+        if (mmAsset != null && !mmAsset.isError() && mmAsset.getWidth() > 0) {
+            return mmAsset;
+        }
+
+        // 2. Search filesystem folders for mm.png (or mm.jpg) without modifying AssetManager
+        List<File> searchDirs = new ArrayList<>();
+        try {
+            URI codeUri = MenuView.class.getProtectionDomain().getCodeSource().getLocation().toURI();
+            File cursor = new File(codeUri);
+            for (int i = 0; i < 4 && cursor != null; i++) {
+                File imgDir = new File(cursor, "images");
+                if (imgDir.exists() && imgDir.isDirectory() && !searchDirs.contains(imgDir)) {
+                    searchDirs.add(imgDir);
+                }
+                cursor = cursor.getParentFile();
+            }
+        } catch (Exception ignored) {
+        }
+        for (String rel : new String[]{"images", "src/images", "src/main/resources/images", "resources/images"}) {
+            File dir = new File(rel);
+            if (dir.exists() && dir.isDirectory() && !searchDirs.contains(dir)) {
+                searchDirs.add(dir);
+            }
+        }
+
+        for (File dir : searchDirs) {
+            for (String fileName : new String[]{"mm.png", "mm.jpg", "mm.jpeg"}) {
+                File f = new File(dir, fileName);
+                if (f.exists() && f.isFile()) {
+                    Image img = new Image(f.toURI().toString());
+                    if (!img.isError() && img.getWidth() > 0) {
+                        return img;
+                    }
+                }
+            }
+        }
+
+        // 3. Check classpath resources for mm.png
+        for (String res : new String[]{"/images/mm.png", "/mm.png", "/images/mm.jpg"}) {
+            URL url = MenuView.class.getResource(res);
+            if (url != null) {
+                Image img = new Image(url.toExternalForm());
+                if (!img.isError() && img.getWidth() > 0) {
+                    return img;
+                }
+            }
+        }
+
+        // 4. Fallback to existing menu_bg so nothing breaks if mm.png is moved
         Image img = AssetManager.getImage("menu_bg");
         if (img != null) return img;
 
-        String[] candidates = {
+        String[] fallbackCandidates = {
                 "images/menu_bg.jpg",
                 "images/menu_bg.png",
                 "images/main_menu.jpg",
                 "images/main_menu.png"
         };
-        for (String path : candidates) {
+        for (String path : fallbackCandidates) {
             File f = new File(path);
             if (f.exists()) {
                 return new Image(f.toURI().toString());
@@ -460,7 +515,7 @@ public class MenuView {
             File dir = new File(folderName);
             if (dir.exists() && dir.isDirectory()) {
                 File[] files = dir.listFiles((d, name) -> {
-                    String lower = name.toLowerCase();
+                    String lower = name.toLowerCase(Locale.ROOT);
                     return lower.endsWith(".ttf") || lower.endsWith(".otf");
                 });
                 if (files != null && files.length > 0) {

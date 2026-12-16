@@ -219,6 +219,9 @@ public class GameView {
         this.app = app;
         this.currentUser = currentUser;
         this.levelConfig = (levelConfig != null) ? levelConfig : LevelConfig.forUser(currentUser);
+        if (this.currentUser != null) {
+            this.currentUser.setProgress(this.levelConfig.getChapter(), this.levelConfig.getStage());
+        }
         this.board = new GameBoard(this.levelConfig);
         this.pvzFontFamily = resolvePvzFontFamily();
         this.maxClickerSoundsThisLevel = ThreadLocalRandom.current().nextInt(1, 5);
@@ -2893,17 +2896,15 @@ public class GameView {
         overlayModal.setVisible(paused);
     }
 
-    private void showVictoryModal() {
+ private void showVictoryModal() {
         stopLoop();
         clearAllSelections();
+
+        LevelConfig nextLevel = LevelConfig.nextLevel(levelConfig);
         if (currentUser != null) {
-            currentUser.advanceStage();
+            currentUser.setProgress(nextLevel.getChapter(), nextLevel.getStage());
         }
         SoundManager.playSfx("winmusic");
-
-        LevelConfig nextLevel = (currentUser != null)
-                ? LevelConfig.forUser(currentUser)
-                : LevelConfig.nextLevel(levelConfig);
 
         int ch = levelConfig.getChapter();
         int st = levelConfig.getStage();
