@@ -49,7 +49,7 @@ public class ChapterSelectView {
                     "CHAPTER 1",
                     "Front Yard",
                     "Classic Zombies • Coneheads • Bucketheads",
-                    "lawn",
+                    "pvz",
                     "#3f6212"
             ),
             new ChapterMeta(
@@ -57,7 +57,7 @@ public class ChapterSelectView {
                     "CHAPTER 2",
                     "Quarantine Zone",
                     "The Infected • Relentless Clicker Swarms",
-                    "lawn2",
+                    "pvz_tlou",
                     "#1e293b"
             ),
             new ChapterMeta(
@@ -65,10 +65,17 @@ public class ChapterSelectView {
                     "CHAPTER 3",
                     "Beyond the Wall",
                     "Winterfell Courtyard • White Walkers",
-                    "lawn3",
+                    "pvz_got",
                     "#172554"
             )
     );
+
+    private static final double PANEL_WIDTH = 960.0;
+    private static final double PANEL_HEIGHT = 575.0;
+    private static final double CARD_WIDTH = 296.0;
+    private static final double CARD_HEIGHT = 228.0;
+    private static final double PHOTO_WIDTH = 280.0;
+    private static final double PHOTO_HEIGHT = 158.0; // 16:9 widescreen so artwork is large and un-squished
 
     private final MainApp app;
     private final User currentUser;
@@ -106,11 +113,11 @@ public class ChapterSelectView {
             }
         });
 
-        VBox panel = new VBox(14);
-        panel.setMaxWidth(840);
-        panel.setMaxHeight(550);
+        VBox panel = new VBox(10);
+        panel.setMaxWidth(PANEL_WIDTH);
+        panel.setMaxHeight(PANEL_HEIGHT);
         panel.setAlignment(Pos.TOP_CENTER);
-        panel.setPadding(new Insets(20, 26, 20, 26));
+        panel.setPadding(new Insets(14, 20, 14, 20));
         panel.setStyle(
                 "-fx-background-color: linear-gradient(to bottom, #6b3f1d, #3f220d);" +
                 "-fx-border-color: #241104; -fx-border-width: 5;" +
@@ -123,7 +130,7 @@ public class ChapterSelectView {
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         Label title = new Label("CHAPTER SELECT");
-        title.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 30));
+        title.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 28));
         title.setTextFill(Color.web("#fef08a"));
         title.setEffect(createOutlineShadow());
 
@@ -136,7 +143,7 @@ public class ChapterSelectView {
         Label savedBadge = new Label(savedText);
         savedBadge.setFont(Font.font("Trebuchet MS", FontWeight.EXTRA_BOLD, 13));
         savedBadge.setTextFill(Color.web("#dcfce7"));
-        savedBadge.setPadding(new Insets(5, 12, 5, 12));
+        savedBadge.setPadding(new Insets(4, 12, 4, 12));
         savedBadge.setStyle(
                 "-fx-background-color: rgba(20, 83, 45, 0.85);" +
                 "-fx-border-color: #4ade80; -fx-border-width: 1.8;" +
@@ -145,7 +152,7 @@ public class ChapterSelectView {
 
         headerRow.getChildren().addAll(title, spacer, savedBadge);
 
-        // 2. Three Chapter Cards
+        // 2. Three Larger Chapter Cards
         HBox chapterRow = new HBox(14);
         chapterRow.setAlignment(Pos.CENTER);
         chapterCardNodes.clear();
@@ -157,9 +164,9 @@ public class ChapterSelectView {
         }
 
         // 3. Stage Selector Box (1-1..1-5 / 2-1..2-5 / 3-1..3-5)
-        VBox stagesContainer = new VBox(10);
+        VBox stagesContainer = new VBox(8);
         stagesContainer.setAlignment(Pos.CENTER);
-        stagesContainer.setPadding(new Insets(14, 16, 14, 16));
+        stagesContainer.setPadding(new Insets(10, 14, 10, 14));
         stagesContainer.setStyle(
                 "-fx-background-color: linear-gradient(to bottom, #fef3c7, #f3deb0);" +
                 "-fx-border-color: #78350f; -fx-border-width: 3;" +
@@ -167,7 +174,7 @@ public class ChapterSelectView {
         );
 
         chapterHeaderLabel = new Label();
-        chapterHeaderLabel.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 20));
+        chapterHeaderLabel.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 18));
         chapterHeaderLabel.setTextFill(Color.web("#5c3310"));
 
         HBox stageButtonsRow = new HBox(10);
@@ -176,10 +183,10 @@ public class ChapterSelectView {
 
         for (int s = 1; s <= GameConstants.STAGES_PER_CHAPTER; s++) {
             final int stageNum = s;
-            VBox stageBtn = new VBox(4);
-            stageBtn.setPrefSize(142, 74);
+            VBox stageBtn = new VBox(3);
+            stageBtn.setPrefSize(166, 62);
             stageBtn.setAlignment(Pos.CENTER);
-            stageBtn.setPadding(new Insets(6));
+            stageBtn.setPadding(new Insets(5));
             stageBtn.setCursor(Cursor.HAND);
 
             stageBtn.setOnMouseClicked(e -> {
@@ -196,7 +203,7 @@ public class ChapterSelectView {
         }
 
         stageDetailLabel = new Label();
-        stageDetailLabel.setFont(Font.font("Trebuchet MS", FontWeight.BOLD, 13.5));
+        stageDetailLabel.setFont(Font.font("Trebuchet MS", FontWeight.BOLD, 13));
         stageDetailLabel.setTextFill(Color.web("#451a03"));
         stageDetailLabel.setTextAlignment(TextAlignment.CENTER);
         stageDetailLabel.setWrapText(true);
@@ -206,14 +213,14 @@ public class ChapterSelectView {
         // 4. Footer Action Buttons
         HBox footerRow = new HBox(16);
         footerRow.setAlignment(Pos.CENTER);
-        footerRow.setPadding(new Insets(4, 0, 0, 0));
+        footerRow.setPadding(new Insets(2, 0, 0, 0));
 
-        StackPane backBtn = createWoodButton("BACK TO MENU", "#6b7280", "#374151", "#e5e7eb", 190, () -> {
+        StackPane backBtn = createWoodButton("BACK TO MENU", "#6b7280", "#374151", "#e5e7eb", 200, () -> {
             SoundManager.playSfx("points");
             if (onClose != null) onClose.run();
         });
 
-        StackPane playBtn = createWoodButton("PLAY DAY 1-1", "#65a30d", "#365314", "#fef08a", 240, this::launchSelectedLevel);
+        StackPane playBtn = createWoodButton("PLAY DAY 1-1", "#65a30d", "#365314", "#fef08a", 250, this::launchSelectedLevel);
         playButtonLabel = (Label) playBtn.getChildren().get(0);
 
         footerRow.getChildren().addAll(backBtn, playBtn);
@@ -232,17 +239,17 @@ public class ChapterSelectView {
     }
 
     private VBox buildChapterCard(ChapterMeta meta) {
-        VBox card = new VBox(6);
-        card.setPrefSize(250, 178);
+        VBox card = new VBox(5);
+        card.setPrefSize(CARD_WIDTH, CARD_HEIGHT);
         card.setAlignment(Pos.TOP_CENTER);
-        card.setPadding(new Insets(10));
+        card.setPadding(new Insets(8));
         card.setCursor(Cursor.HAND);
 
         StackPane previewBox = new StackPane();
-        previewBox.setPrefSize(226, 92);
-        previewBox.setMaxSize(226, 92);
+        previewBox.setPrefSize(PHOTO_WIDTH, PHOTO_HEIGHT);
+        previewBox.setMaxSize(PHOTO_WIDTH, PHOTO_HEIGHT);
 
-        Rectangle clip = new Rectangle(226, 92);
+        Rectangle clip = new Rectangle(PHOTO_WIDTH, PHOTO_HEIGHT);
         clip.setArcWidth(10);
         clip.setArcHeight(10);
         previewBox.setClip(clip);
@@ -250,22 +257,35 @@ public class ChapterSelectView {
         Image mapImg = loadChapterThumbnail(meta.mapKey());
         if (mapImg != null) {
             ImageView iv = new ImageView(mapImg);
-            iv.setFitWidth(226);
-            iv.setFitHeight(92);
-            iv.setPreserveRatio(false);
             iv.setSmooth(true);
+            iv.setPreserveRatio(true);
+
+            // Cover-fit: fills the 280x158 frame cleanly without stretching or squishing faces/logos
+            double imgRatio = mapImg.getWidth() / mapImg.getHeight();
+            double boxRatio = PHOTO_WIDTH / PHOTO_HEIGHT;
+            if (imgRatio > boxRatio) {
+                iv.setFitHeight(PHOTO_HEIGHT);
+            } else {
+                iv.setFitWidth(PHOTO_WIDTH);
+            }
             previewBox.getChildren().add(iv);
         } else {
-            Rectangle fallback = new Rectangle(226, 92, Color.web(meta.fallbackHex()));
+            Rectangle fallback = new Rectangle(PHOTO_WIDTH, PHOTO_HEIGHT, Color.web(meta.fallbackHex()));
             previewBox.getChildren().add(fallback);
         }
 
+        // Top-left pill badge so the bottom artwork/logos in your image stay completely clear
         Label chapterTag = new Label(meta.title());
-        chapterTag.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 16));
+        chapterTag.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 14));
         chapterTag.setTextFill(Color.web("#fef08a"));
         chapterTag.setEffect(createOutlineShadow());
-        StackPane.setAlignment(chapterTag, Pos.BOTTOM_LEFT);
-        StackPane.setMargin(chapterTag, new Insets(0, 0, 5, 8));
+        chapterTag.setPadding(new Insets(2, 8, 2, 8));
+        chapterTag.setStyle(
+                "-fx-background-color: rgba(15, 10, 5, 0.68);" +
+                "-fx-background-radius: 6;"
+        );
+        StackPane.setAlignment(chapterTag, Pos.TOP_LEFT);
+        StackPane.setMargin(chapterTag, new Insets(6, 0, 0, 6));
         previewBox.getChildren().add(chapterTag);
 
         Label subtitleLbl = new Label(meta.subtitle());
@@ -285,7 +305,6 @@ public class ChapterSelectView {
             SoundManager.playSfx("points");
             if (selectedChapter != meta.chapterNumber()) {
                 selectedChapter = meta.chapterNumber();
-                // Default to the user's saved stage if clicking their saved chapter, otherwise Stage 1
                 if (currentUser != null && currentUser.getCurrentChapter() == selectedChapter) {
                     selectedStage = currentUser.getCurrentStage();
                 } else {
@@ -337,7 +356,7 @@ public class ChapterSelectView {
             boolean isSavedSpot = (selectedChapter == savedCh && stageNum == savedSt);
 
             Label codeLbl = new Label("DAY " + cfg.getLevelCode());
-            codeLbl.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 17));
+            codeLbl.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 16));
             codeLbl.setTextFill(isSelected ? Color.web("#fef08a") : Color.WHITE);
             codeLbl.setEffect(createOutlineShadow());
 
@@ -395,7 +414,7 @@ public class ChapterSelectView {
     private StackPane createWoodButton(String text, String topHex, String bottomHex,
                                        String textHex, double width, Runnable onClick) {
         StackPane btn = new StackPane();
-        btn.setPrefSize(width, 46);
+        btn.setPrefSize(width, 42);
         btn.setCursor(Cursor.HAND);
         String baseStyle = "-fx-background-color: linear-gradient(to bottom, " + topHex + ", " + bottomHex + ");" +
                 "-fx-border-color: #1c1917; -fx-border-width: 3;" +
@@ -406,7 +425,7 @@ public class ChapterSelectView {
         btn.setStyle(baseStyle);
 
         Label lbl = new Label(text);
-        lbl.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 19));
+        lbl.setFont(Font.font(pvzFontFamily, FontWeight.BOLD, 18));
         lbl.setTextFill(Color.web(textHex));
         lbl.setEffect(createOutlineShadow());
         btn.getChildren().add(lbl);
