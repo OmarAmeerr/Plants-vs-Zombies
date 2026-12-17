@@ -3,11 +3,14 @@ package com.pvz.view;
 import javafx.scene.image.Image;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class AssetManager {
     private static final Map<String, Image> CACHE = new HashMap<>();
+    private static final Map<String, List<Image>> FOLDER_CACHE = new HashMap<>();
     private static final Map<String, File> DISK_INDEX = new HashMap<>();
     private static final Map<String, File> PATH_INDEX = new HashMap<>();
     private static boolean indexed = false;
@@ -30,6 +33,7 @@ public class AssetManager {
             Map.entry("zombie_helmet", List.of("zombiehelmet", "bucketheadzombie", "bucketzombie", "bucketidle")),
             Map.entry("zombie_helmet_eat", List.of("zombiehelmeteat", "bucketheadzombieattack", "bucketzombieeat")),
             Map.entry("zombie_die", List.of("zombiedie", "zombiedeath")),
+            Map.entry("zombie_charred", List.of("zombiecharred", "zombieburnt", "charredzombie", "zombieash")),
 
             // Chapter 2: Clicker & Infected Types
             Map.entry("zombie_clicker", List.of("zombieclicker", "clicker", "clickerwalkb", "clickerwalk", "clickeridle")),
@@ -92,8 +96,10 @@ public class AssetManager {
 
     private AssetManager() {}
 
-    public static void loadAll() {
+public static void loadAll() {
         ensureIndexed();
+        getFolderFrames("effects/explosion");
+        getImage("zombie_charred");
     }
 
     public static Image getImage(String key) {
@@ -109,12 +115,22 @@ public class AssetManager {
         return loaded;
     }
 
-    public static List<Image> getFolderFrames(String folderSubpath) {
+    public static Image getFreshImage(String key) {
+        if (key == null || key.isBlank()) return null;
+        ensureIndexed();
+        return loadByKey(key);
+    }
+
+   public static List<Image> getFolderFrames(String folderSubpath) {
         if (folderSubpath == null || folderSubpath.isBlank()) return List.of();
         ensureIndexed();
 
         String prefix = normalizeSubpath(folderSubpath);
         if (!prefix.endsWith("/")) prefix += "/";
+
+        if (FOLDER_CACHE.containsKey(prefix)) {
+            return FOLDER_CACHE.get(prefix);
+        }
 
         List<String> keys = new ArrayList<>();
         for (String p : PATH_INDEX.keySet()) {
@@ -126,11 +142,12 @@ public class AssetManager {
 
         List<Image> frames = new ArrayList<>(keys.size());
         for (String k : keys) {
-            Image img = new Image(PATH_INDEX.get(k).toURI().toString());
-            if (!img.isError()) {
+            Image img = tryLoadFile(PATH_INDEX.get(k));
+            if (img != null) {
                 frames.add(img);
             }
         }
+        FOLDER_CACHE.put(prefix, frames);
         return frames;
     }
 
@@ -169,15 +186,12 @@ public class AssetManager {
     private static Image loadByKey(String key) {
         if (key.contains("/") || key.contains("\\")) {
             File pathMatch = PATH_INDEX.get(normalizeSubpath(key));
-            if (pathMatch != null) {
-                Image img = new Image(pathMatch.toURI().toString());
-                if (!img.isError()) return img;
-            }
+            Image img = tryLoadFile(pathMatch);
+            if (img != null) return img;
         }
 
         List<String> candidates = new ArrayList<>();
-        String normalizedKey = normalize(key);
-        candidates.add(normalizedKey);
+        candidates.add(normalize(key));
         if (ALIASES.containsKey(key)) {
             candidates.addAll(ALIASES.get(key));
         }
@@ -186,23 +200,38 @@ public class AssetManager {
         }
 
         for (String term : candidates) {
-            File match = DISK_INDEX.get(term);
-            if (match != null) {
-                Image img = new Image(match.toURI().toString());
-                if (!img.isError()) return img;
+            if (term.contains("/") || term.contains("\\")) {
+                Image img = tryLoadFile(PATH_INDEX.get(normalizeSubpath(term)));
+                if (img != null) return img;
+                continue;
             }
-        }
-
-        for (String term : candidates) {
-            if (term.length() < 6) continue;
-            for (Map.Entry<String, File> entry : DISK_INDEX.entrySet()) {
-                if (entry.getKey().contains(term)) {
-                    Image img = new Image(entry.getValue().toURI().toString());
-                    if (!img.isError()) return img;
-                }
-            }
+            Image img = tryLoadFile(DISK_INDEX.get(term));
+            if (img != null) return img;
         }
         return null;
+    }
+
+    private static Image tryLoadFile(File file) {
+        if (file == null || !file.exists()) return null;
+        Image img = new Image(file.toURI().toString());
+        if (!img.isError() && img.getWidth() > 0) {
+            return img;
+        }
+        System.err.println("[AssetManager] Failed to decode " + file.getAbsolutePath()
+                + (isWebpFile(file) ? " (File is WebP — open in MS Paint and Save As PNG)" : ""));
+        return null;
+    }
+
+    private static boolean isWebpFile(File f) {
+        try (FileInputStream fis = new FileInputStream(f)) {
+            byte[] header = new byte[12];
+            if (fis.read(header) >= 12) {
+                return "RIFF".equals(new String(header, 0, 4, StandardCharsets.US_ASCII))
+                        && "WEBP".equals(new String(header, 8, 4, StandardCharsets.US_ASCII));
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     private static File resolveImagesDir() {

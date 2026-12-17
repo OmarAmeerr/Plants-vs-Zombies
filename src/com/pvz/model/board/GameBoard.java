@@ -189,7 +189,7 @@ public class GameBoard {
         return closest;
     }
 
-    public void blast(CherryBomb cherry, int centerRow, int centerCol) {
+public void blast(CherryBomb cherry, int centerRow, int centerCol) {
         int radius = cherry.getBlastRadius();
         double minX = GameConstants.colToX(Math.max(0, centerCol - radius)) - 20;
         double maxX = GameConstants.colToX(Math.min(GameConstants.COLS - 1, centerCol + radius)) + GameConstants.TILE_WIDTH + 20;
@@ -200,6 +200,9 @@ public class GameBoard {
             if (z.isAlive() && z.getRow() >= minRow && z.getRow() <= maxRow
                     && z.getX() + z.getWidth() >= minX && z.getX() <= maxX) {
                 cherry.attack(z);
+                if (!z.isAlive()) {
+                    z.setCharred(true);
+                }
             }
         }
     }

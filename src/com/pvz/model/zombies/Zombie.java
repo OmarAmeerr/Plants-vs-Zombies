@@ -13,7 +13,9 @@ public abstract class Zombie extends Character implements Movable, Attacker {
     protected int row;
     protected boolean eating;
     protected double chillTimer = 0.0;
-
+   protected boolean charred = false;
+    
+    
     public Zombie(double x, int row, int health, int attackPower, double speed, double attackInterval, ZombieType type) {
         super(x, GameConstants.rowToY(row) + 10, 62, 84, health, attackInterval);
         this.row = row;
@@ -77,4 +79,13 @@ public abstract class Zombie extends Character implements Movable, Attacker {
     public ZombieType getType() { return type; }
     public int getRow() { return row; }
     public boolean isEating() { return eating; }
+    
+    public boolean isCharred() {
+        return charred;
+    }
+
+    public void setCharred(boolean charred) {
+        this.charred = charred;
+    }
+    
 }

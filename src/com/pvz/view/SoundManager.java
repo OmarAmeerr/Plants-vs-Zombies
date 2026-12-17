@@ -183,6 +183,12 @@ public class SoundManager {
             candidates.add("the-last-of-us-clicker-sound-dlive-[AudioTrimmer.com]");
             candidates.add("the last of us clicker sound");
         }
+        else if ("cherrybomb".equalsIgnoreCase(name)) {
+            candidates.add("cherry_bomb");
+            candidates.add("cherry bomb");
+            candidates.add("explosion");
+            candidates.add("boom");
+        }
 
         String[] folders = {"sounds/", "audio/", ""};
         String[] exts = {".mp3", ".wav", ".m4a", ".aac", ".mp4"};
