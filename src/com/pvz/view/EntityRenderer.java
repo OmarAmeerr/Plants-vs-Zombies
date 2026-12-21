@@ -57,6 +57,9 @@ public class EntityRenderer {
     private static final double SUN_VIS_SIZE = 62.0;
 
     private static final ColorAdjust CHILL_EFFECT = new ColorAdjust(0.55, 0.35, 0.08, 0.0);
+    private static final ColorAdjust CHARRED_EFFECT = new ColorAdjust(0.0, -1.0, -0.90, 0.0);
+    private static final double CHARRED_HEIGHT_RATIO = 0.80;   // Matches Burnt_Zombie.gif visible height to zombie_default.gif
+    private static final double CHARRED_OFFSET_X_RATIO = 0.16; // Shifts charred body right to match zombie_default.gif's left padding
     private static final Map<String, Image> fallbackSpriteCache = new HashMap<>();
 
     public static double getPlantHeightScale(PlantType type) {
@@ -227,8 +230,8 @@ public class EntityRenderer {
                 if (el instanceof Plant) {
                     Plant plant = (Plant) el;
                     if (plant.getType() == PlantType.CHERRY_BOMB) {
-                        if (!shoveledPlants.remove(plant)) {
-                            spawnBoomEffect(toScreenX(plant), rowTopY + tileH * 0.50);
+if (!shoveledPlants.remove(plant)) {
+                            spawnBoomEffect(toScreenX(plant), rowTopY + tileH * 0.30);
                             SoundManager.playSfx("cherrybomb");
                         }
                     } else {
@@ -238,7 +241,11 @@ public class EntityRenderer {
                     Zombie zombie = (Zombie) el;
                     if (zombie.getX() > -40) {
                         double footY = rowTopY + rn.anchorYRatio * tileH;
-                        spawnZombieDeathEffect(toScreenX(zombie), footY, rn.visWidth, rn.visHeight);
+                        if (zombie.isCharred()) {
+                            spawnZombieCharredEffect(toScreenX(zombie), footY, rn);
+                        } else {
+                            spawnZombieDeathEffect(toScreenX(zombie), footY, rn.visWidth, rn.visHeight);
+                        }
                     }
                 }
                 return true;
@@ -426,10 +433,24 @@ public class EntityRenderer {
     }
 
     private RenderNode buildPlantNode(Plant plant, int row) {
-        double hScale = getPlantHeightScale(plant.getType());
+        boolean isCherry = (plant.getType() == PlantType.CHERRY_BOMB);
+        double hScale = isCherry ? 1.30 : getPlantHeightScale(plant.getType());
         double visH = getTileH() * hScale;
-        String key = plant.getType().name().toLowerCase();
-        ImageView iv = trySprite(key, visH);
+        String key = isCherry ? "plants/cherry/explode" : plant.getType().name().toLowerCase();
+
+        ImageView iv;
+        if (isCherry) {
+            Image freshExplode = AssetManager.getFreshImage(key);
+            if (freshExplode != null) {
+                iv = new ImageView(freshExplode);
+                iv.setFitHeight(visH);
+                iv.setPreserveRatio(true);
+            } else {
+                iv = null;
+            }
+        } else {
+            iv = trySprite(key, visH);
+        }
 
         Node root;
         if (iv != null) {
@@ -643,6 +664,40 @@ public class EntityRenderer {
     }
 
     private void spawnBoomEffect(double x, double y) {
+        List<Image> frames = AssetManager.getFolderFrames("effects/explosion");
+        if (!frames.isEmpty()) {
+            double size = getTileH() * 4.2;
+            Image first = frames.get(0);
+
+            ImageView iv = new ImageView(first);
+            iv.setFitWidth(size);
+            iv.setFitHeight(size);
+            iv.setPreserveRatio(true);
+
+            double aspect = (first.getHeight() > 0) ? (first.getWidth() / first.getHeight()) : 1.0;
+            double drawW = (aspect >= 1.0) ? size : size * aspect;
+            double drawH = (aspect >= 1.0) ? size / aspect : size;
+            iv.setLayoutX(x - drawW / 2.0);
+            iv.setLayoutY(y - drawH / 2.0);
+
+            fxLayer.getChildren().add(iv);
+
+            Timeline timeline = new Timeline();
+            double frameDelayMs = 33.0; // ~30 FPS
+            for (int i = 0; i < frames.size(); i++) {
+                final Image frame = frames.get(i);
+                timeline.getKeyFrames().add(
+                        new KeyFrame(Duration.millis(i * frameDelayMs), e -> iv.setImage(frame))
+                );
+            }
+            timeline.getKeyFrames().add(
+                    new KeyFrame(Duration.millis(frames.size() * frameDelayMs),
+                            e -> fxLayer.getChildren().remove(iv))
+            );
+            timeline.play();
+            return;
+        }
+
         double size = getTileH() * 2.1;
         Node fx = trySprite("boom", size, size);
         if (fx == null) {
@@ -680,6 +735,117 @@ public class EntityRenderer {
         fade.setToValue(0.0);
         fade.setOnFinished(e -> fxLayer.getChildren().remove(dieSprite));
         fade.play();
+    }
+
+    
+    private double getCharredOffsetX(RenderNode rn) {
+        if (rn.imageView == null || rn.imageView.getImage() == null) return 0.0;
+        Image zImg = rn.imageView.getImage();
+        if (zImg.getHeight() <= 0) return 0.0;
+        double zombieDrawW = rn.visHeight * (zImg.getWidth() / zImg.getHeight());
+        return zombieDrawW * CHARRED_OFFSET_X_RATIO;
+    }
+    
+    private void spawnZombieCharredEffect(double centerX, double footY, RenderNode rn) {
+        boolean isClassicZombie = rn.spriteKey.startsWith("zombie_default")
+                || rn.spriteKey.startsWith("zombie_cone")
+                || rn.spriteKey.startsWith("zombie_helmet");
+
+if (isClassicZombie) {
+            double actualH = rn.visHeight * CHARRED_HEIGHT_RATIO;
+            double offsetX = getCharredOffsetX(rn);
+
+            // 1. Frame sequence support (images/effects/charred/*.png) — NO looping, always starts at frame 0
+            List<Image> frames = AssetManager.getFolderFrames("effects/charred");
+            if (!frames.isEmpty()) {
+                Image first = frames.get(0);
+                double aspect = (first.getHeight() > 0) ? (first.getWidth() / first.getHeight()) : 1.0;
+                double actualW = actualH * aspect;
+
+                ImageView iv = new ImageView(first);
+                iv.setFitHeight(actualH);
+                iv.setPreserveRatio(true);
+                iv.setLayoutX(centerX + offsetX - actualW / 2.0);
+                iv.setLayoutY(footY - actualH);
+                fxLayer.getChildren().add(iv);
+
+                Timeline timeline = new Timeline();
+                double frameDelayMs = 40.0; // Adjust to match the GIF's original frame speed
+                for (int i = 0; i < frames.size(); i++) {
+                    final Image frame = frames.get(i);
+                    timeline.getKeyFrames().add(
+                            new KeyFrame(Duration.millis(i * frameDelayMs), e -> iv.setImage(frame))
+                    );
+                }
+                // Holds the final ash frame for one full delay before fading
+                timeline.getKeyFrames().add(
+                        new KeyFrame(Duration.millis(frames.size() * frameDelayMs))
+                );
+                timeline.setOnFinished(e -> {
+                    PauseTransition ashHold = new PauseTransition(Duration.millis(250));
+                    FadeTransition fade = new FadeTransition(Duration.millis(300), iv);
+                    fade.setFromValue(1.0);
+                    fade.setToValue(0.0);
+                    fade.setOnFinished(ev -> fxLayer.getChildren().remove(iv));
+                    new SequentialTransition(ashHold, fade).play();
+                });
+                timeline.play();
+                return;
+            }
+
+            // 2. Single GIF/PNG fallback (images/zombie_charred.gif)
+            Image charredImg = AssetManager.getImage("zombie_charred");
+            if (charredImg != null) {
+                double aspect = (charredImg.getHeight() > 0) ? (charredImg.getWidth() / charredImg.getHeight()) : 1.0;
+                double actualW = actualH * aspect;
+
+                ImageView iv = new ImageView(charredImg);
+                iv.setFitHeight(actualH);
+                iv.setPreserveRatio(true);
+                iv.setLayoutX(centerX + offsetX - actualW / 2.0);
+                iv.setLayoutY(footY - actualH);
+                fxLayer.getChildren().add(iv);
+
+                PauseTransition hold = new PauseTransition(Duration.millis(1250));
+                FadeTransition fade = new FadeTransition(Duration.millis(250), iv);
+                fade.setFromValue(1.0);
+                fade.setToValue(0.0);
+
+                SequentialTransition seq = new SequentialTransition(hold, fade);
+                seq.setOnFinished(e -> fxLayer.getChildren().remove(iv));
+                seq.play();
+                return;
+            }
+        }
+
+        // 3. Charred silhouette fallback (works immediately & for Clickers / White Walkers)
+        if (rn.imageView == null || rn.imageView.getImage() == null) return;
+        Image sprite = rn.imageView.getImage();
+        double aspect = (sprite.getHeight() > 0) ? (sprite.getWidth() / sprite.getHeight()) : 1.0;
+        double actualH = rn.visHeight;
+        double actualW = actualH * aspect;
+
+        ImageView charredView = new ImageView(sprite);
+        charredView.setFitHeight(actualH);
+        charredView.setPreserveRatio(true);
+        charredView.setEffect(CHARRED_EFFECT);
+        charredView.setLayoutX(centerX - actualW / 2.0);
+        charredView.setLayoutY(footY - actualH);
+        fxLayer.getChildren().add(charredView);
+
+        PauseTransition stun = new PauseTransition(Duration.millis(550));
+
+        FadeTransition fade = new FadeTransition(Duration.millis(450), charredView);
+        fade.setFromValue(1.0);
+        fade.setToValue(0.0);
+
+        TranslateTransition crumble = new TranslateTransition(Duration.millis(450), charredView);
+        crumble.setByY(10);
+
+        ParallelTransition ashCollapse = new ParallelTransition(fade, crumble);
+        SequentialTransition seq = new SequentialTransition(stun, ashCollapse);
+        seq.setOnFinished(e -> fxLayer.getChildren().remove(charredView));
+        seq.play();
     }
 
     private Image resolveSpriteImage(String key) {
