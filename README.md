@@ -1,6 +1,6 @@
 <div align="center">
 
-[![Download Latest Release](https://img.shields.io/badge/Download%20Now-Windows%20Release-2EA44F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME/releases/latest)
+[![Download Latest Release](https://img.shields.io/badge/Download%20Now-Windows%20Release-2EA44F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/OmarAmeerr/Plants-vs-Zombies/releases)
 
 # 🌻 Plants vs. Zombies — Java Edition 🧟
 
