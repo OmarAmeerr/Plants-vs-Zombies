@@ -1,5 +1,7 @@
 <div align="center">
 
+[![Download Latest Release](https://img.shields.io/badge/Download%20Now-Windows%20Release-2EA44F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME/releases/latest)
+
 # 🌻 Plants vs. Zombies — Java Edition 🧟
 
 **A custom JavaFX tower-defense adventure.**
@@ -15,13 +17,50 @@
 
 <br/><br/>
 
+[Download](#-getting-started) •
+[Overview](#-overview) •
 [Features](#-features) •
 [Campaign Chapters](#-campaign-chapters) •
 [Gameplay Preview](#-gameplay-preview) •
-[Getting Started](#-getting-started) •
 [Credits](#-credits)
 
 </div>
+
+---
+
+## 🚀 Getting Started
+
+### Option 1: Download & Play (Windows Standalone)
+
+[![Download Latest Release](https://img.shields.io/badge/Download-Latest%20Windows%20Build-2EA44F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME/releases/latest)
+
+1. [**Click here to download the latest Windows release**](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME/releases/latest) from GitHub Releases (download the `.zip` asset).
+2. **Extract the entire ZIP folder** — keep `PvZ.exe`, `app/`, `runtime/`, `images/`, `sounds/`, and `data/` together in the same folder.
+3. Double-click **`PvZ.exe`** to play. **No Java installation required.**
+
+### Option 2: Run from Source (NetBeans IDE)
+
+#### Prerequisites
+- **Java Development Kit (JDK):** JDK 21 LTS or JDK 25 LTS (matching your JavaFX SDK version)
+- **JavaFX SDK:** OpenJFX SDK matching your JDK version (from [GluonHQ](https://gluonhq.com/products/javafx/))
+- **IDE:** Apache NetBeans
+
+#### Setup Steps
+1. **Clone the repository:**
+   ```bash
+   git clone [https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git)
+   cd YOUR_REPO_NAME
+   ```
+2. **Open in NetBeans:**
+   - Go to **File → Open Project** and select the cloned folder.
+3. **Link JavaFX SDK:**
+   - Right-click the project → **Properties → Libraries** and add your JavaFX SDK `lib` JARs.
+   - Under **Properties → Run → VM Options**, add:
+     ```text
+     --module-path "PATH_TO_YOUR_JAVAFX_SDK/lib" --add-modules javafx.controls,javafx.fxml,javafx.media
+     ```
+4. **Run the game:**
+   - Click **Run Project (`F6`)** to launch `com.pvz.MainApp`.
 
 ---
 
@@ -33,11 +72,11 @@
 
 ## ✨ Features
 
-* **3-Chapter Campaign (15 Stages):** Progress from `Day 1-1` through `Day 3-5`, each with unique maps, wave pacing, and enemy rosters.
-* **Interactive Tombstone Main Menu:** Custom menu artwork with clickable stone slabs for **Adventure** (resume saved stage), **Chapters**, and **Credits**, plus flower-pot controls for **Options**, **Help**, and **Quit**.
-* **Chapter & Stage Selector:** Browse all chapters with live map previews, wave counts, zombie totals, and a `★` marker highlighting your last saved stage.
-* **User Accounts & Persistent Saves:** Supports player profiles, account switching, admin badges, and automatic campaign save tracking via `data/progress.txt`.
-* **Integrated Audio Engine:** Background music and sound effects with quick mute/unmute toggling directly from the menu.
+- **3-Chapter Campaign (15 Stages):** Progress from `Day 1-1` through `Day 3-5`, each with unique maps, wave pacing, and enemy rosters.
+- **Interactive Tombstone Main Menu:** Custom menu artwork with clickable stone slabs for **Adventure** (resume saved stage), **Chapters**, and **Credits**, plus flower-pot controls for **Options**, **Help**, and **Quit**.
+- **Chapter & Stage Selector:** Browse all chapters with live map previews, wave counts, zombie totals, and a `★` marker highlighting your last saved stage.
+- **User Accounts & Persistent Saves:** Supports player profiles, account switching, admin badges, and automatic campaign save tracking via `data/progress.txt`.
+- **Integrated Audio Engine:** Background music and sound effects with quick mute/unmute toggling directly from the menu.
 
 ---
 
@@ -67,37 +106,6 @@
     </tr>
   </table>
 -->
-
----
-
-## 🚀 Getting Started
-
-### Option 1: Download & Play (Windows Launcher)
-> *Coming soon — Download the latest standalone build from the [**Releases**](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME/releases) page, extract the ZIP, and launch the game directly.*
-
-### Option 2: Run from Source (NetBeans IDE)
-
-#### Prerequisites
-* **Java Development Kit (JDK):** JDK 21 LTS or JDK 25 LTS (matching your JavaFX SDK version)
-* **JavaFX SDK:** OpenJFX SDK matching your JDK version (from [GluonHQ](https://gluonhq.com/products/javafx/))
-* **IDE:** Apache NetBeans
-
-#### Setup Steps
-1. **Clone the repository:**
-   ```bash
-   git clone [https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git)
-   cd YOUR_REPO_NAME
-   ```
-2. **Open in NetBeans:**
-   * Go to **File → Open Project** and select the cloned folder.
-3. **Link JavaFX SDK:**
-   * Right-click the project → **Properties → Libraries** and add your JavaFX SDK `lib` JARs.
-   * Under **Properties → Run → VM Options**, add:
-     ```text
-     --module-path "PATH_TO_YOUR_JAVAFX_SDK/lib" --add-modules javafx.controls,javafx.fxml,javafx.media
-     ```
-4. **Run the game:**
-   * Click **Run Project (`F6`)** to launch `com.pvz.MainApp`.
 
 ---
 
