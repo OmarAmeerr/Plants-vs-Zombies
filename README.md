@@ -210,7 +210,7 @@ Explore three distinct worlds—from the classic suburban lawn to two custom cro
 </div>
 
 ---
-```[cite: 10]
+
 ---
 
 ## 📜 Disclaimer
