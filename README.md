@@ -149,13 +149,12 @@ Explore three distinct worlds—from the classic suburban lawn to two custom cro
 </div>
 
 ---
-```[cite: 9]
----
+
 ## 📸 Gameplay Preview
 
 <div align="center">
   <img src="docs/screenshots/demo2.png" alt="Chapter 1 — Front Yard Gameplay" width="780"/><br/>
-  <sub><b>Chapter 1: Front Yard (Day 1-1)</b> — Defending the lawn against incoming zombie waves.</sub>
+  <sub><b>Chapter 2: Quarantine Zone (Day 2-1)</b> — Defending the lawn against incoming zombie waves.</sub>
 </div>
 
 <!--
