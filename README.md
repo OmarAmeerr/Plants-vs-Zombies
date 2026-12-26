@@ -21,7 +21,10 @@
 [Overview](#-overview) •
 [Features](#-features) •
 [Campaign Chapters](#-campaign-chapters) •
+[Game Maps](#-game-maps) •
+[Plant Selection](#-plant-selection) •
 [Gameplay Preview](#-gameplay-preview) •
+[Project Structure](#-project-structure) •
 [Credits](#-credits)
 
 </div>
@@ -32,35 +35,35 @@
 
 ### Option 1: Download & Play (Windows Standalone)
 
-[![Download Latest Release](https://img.shields.io/badge/Download-Latest%20Windows%20Build-2EA44F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME/releases/latest)
+[![Download Latest Release](https://img.shields.io/badge/Download-Latest%20Windows%20Build-2EA44F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/OmarAmeerr/Plants-vs-Zombies/releases)
 
-1. [**Click here to download the latest Windows release**](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME/releases/latest) from GitHub Releases (download the `.zip` asset).
+1. [**Click here to download the latest Windows release**](https://github.com/OmarAmeerr/Plants-vs-Zombies/releases) from GitHub Releases (download the `.zip` asset).
 2. **Extract the entire ZIP folder** — keep `PvZ.exe`, `app/`, `runtime/`, `images/`, `sounds/`, and `data/` together in the same folder.
 3. Double-click **`PvZ.exe`** to play. **No Java installation required.**
 
 ### Option 2: Run from Source (NetBeans IDE)
 
 #### Prerequisites
-- **Java Development Kit (JDK):** JDK 21 LTS or JDK 25 LTS (matching your JavaFX SDK version)
-- **JavaFX SDK:** OpenJFX SDK matching your JDK version (from [GluonHQ](https://gluonhq.com/products/javafx/))
+- **Java Development Kit (JDK):** JDK 21 LTS, JDK 25 LTS, or JDK 27 (matching your JavaFX SDK version)
+- **JavaFX SDK:** OpenJFX SDK matching your JDK version (from [GluonHQ](https://gluonhq.com/products/javafx/)) — *not needed if using a JDK build that already bundles JavaFX*
 - **IDE:** Apache NetBeans
 
 #### Setup Steps
 1. **Clone the repository:**
    ```bash
-   git clone [https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git)
-   cd YOUR_REPO_NAME
+   git clone [https://github.com/OmarAmeerr/Plants-vs-Zombies.git](https://github.com/OmarAmeerr/Plants-vs-Zombies.git)
+   cd Plants-vs-Zombies
    ```
 2. **Open in NetBeans:**
    - Go to **File → Open Project** and select the cloned folder.
-3. **Link JavaFX SDK:**
+3. **Link JavaFX SDK** *(skip if your JDK already bundles JavaFX)*:
    - Right-click the project → **Properties → Libraries** and add your JavaFX SDK `lib` JARs.
    - Under **Properties → Run → VM Options**, add:
      ```text
      --module-path "PATH_TO_YOUR_JAVAFX_SDK/lib" --add-modules javafx.controls,javafx.fxml,javafx.media
      ```
 4. **Run the game:**
-   - Click **Run Project (`F6`)** to launch `com.pvz.MainApp`.
+   - Click **Run Project (`F6`)** to launch `com.pvz.Launcher`.
 
 ---
 
@@ -99,6 +102,9 @@
 | **3** | ❄️ **Beyond the Wall** | `Day 3-1` – `3-5` | Winterfell Courtyard, White Walkers |
 
 </div>
+
+---
+
 ## 🗺️ Game Maps
 
 Explore three distinct worlds—from the classic suburban lawn to two custom crossover battlegrounds inspired by *The Last of Us* and *Game of Thrones*.
@@ -126,11 +132,13 @@ Explore three distinct worlds—from the classic suburban lawn to two custom cro
 
 </div>
 
+---
+
 ## 🌱 Plant Selection
 
 <div align="center">
-<img src="https://github.com/user-attachments/assets/6a2eb2b0-5597-4213-9a89-404e2a5da634" alt="Plant Selection — Choose Your Seeds Screen" width="820" />  
-   <br/>
+  <img src="https://github.com/user-attachments/assets/6a2eb2b0-5597-4213-9a89-404e2a5da634" alt="Plant Selection — Choose Your Seeds Screen" width="820" />
+  <br/>
   <sub><b>Choose Your Seeds</b> — Build your 6-plant loadout before each wave begins.</sub>
 </div>
 
@@ -153,19 +161,9 @@ Explore three distinct worlds—from the classic suburban lawn to two custom cro
 ## 📸 Gameplay Preview
 
 <div align="center">
-  <img src="docs/screenshots/demo2.png" alt="Chapter 1 — Front Yard Gameplay" width="780"/><br/>
+  <img src="docs/screenshots/demo2.png" alt="Chapter 2 — Quarantine Zone Gameplay" width="780"/><br/>
   <sub><b>Chapter 2: Quarantine Zone (Day 2-1)</b> — Defending the lawn against incoming zombie waves.</sub>
 </div>
-
-<!--
-  Want to add more screenshots later? Drop them into docs/screenshots/ and uncomment this table:
-  <table>
-    <tr>
-      <td align="center"><img src="docs/screenshots/chapter-select.png" width="400"/><br/><b>Chapter Select</b></td>
-      <td align="center"><img src="docs/screenshots/gameplay-ch2.png" width="400"/><br/><b>Chapter 2: Quarantine Zone</b></td>
-    </tr>
-  </table>
--->
 
 ---
 
@@ -174,15 +172,19 @@ Explore three distinct worlds—from the classic suburban lawn to two custom cro
 ```text
 ├── src/
 │   └── com/pvz/
-│       ├── MainApp.java              # Application entry point
+│       ├── Launcher.java             # Packaged launcher wrapper
+│       ├── MainApp.java              # JavaFX application entry point
 │       ├── model/
-│       │   ├── board/                # LevelConfig & wave definitions
-│       │   ├── core/                 # GameConstants & core logic
-│       │   └── user/                 # User profiles & progress persistence
-│       └── view/                     # MenuView, GameView, ChapterSelectView, CreditsView, SoundManager
-├── images/                           # Game sprites, lawn backgrounds, and menu art (mm.png)
+│       │   ├── board/                # GameBoard, LevelConfig & wave definitions
+│       │   ├── core/                 # GameConstants, Character & MainElement
+│       │   ├── plants/               # Plant & PlantType definitions
+│       │   ├── projectiles/          # Pea, Sun & LawnMower
+│       │   ├── user/                 # User profiles & progress persistence
+│       │   └── zombies/              # Zombie & ZombieType definitions
+│       └── view/                     # MenuView, GameView, ChapterSelectView, CreditsView,
+│                                     # EntityRenderer, AssetManager & SoundManager
+├── images/                           # Game sprites, lawn backgrounds, VFX & menu art (mm.png)
 ├── sounds/                           # Music tracks and sound effects
-├── fonts/                            # Custom UI fonts
 ├── data/                             # Local save files (users.txt, progress.txt — auto-generated)
 └── docs/
     └── screenshots/                  # README screenshots (demo1.png, demo2.png)
@@ -211,8 +213,8 @@ Explore three distinct worlds—from the classic suburban lawn to two custom cro
 
 ---
 
----
+## 📜 Disclaimer & License
 
-## 📜 Disclaimer
+**Original Code:** No open-source license is granted for this repository. All original source code and documentation may not be copied, redistributed, or re-uploaded without permission.
 
-This project was created for educational and portfolio purposes and is inspired by *Plants vs. Zombies* by PopCap Games. All original trademarks and copyrights belong to their respective owners.
+This project was created for educational and portfolio purposes and is inspired by *Plants vs. Zombies* by PopCap Games. All original trademarks, characters, and copyrights belong to their respective owners.
