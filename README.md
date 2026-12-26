@@ -13,7 +13,7 @@
 
 <br/>
 
-<img src="docs/screenshots/demo1.png" alt="Plants vs. Zombies Java Edition — Main Menu" width="820"/>
+<img src="https://github.com/user-attachments/assets/ef7fcf0e-aba0-4140-88a5-b2d981955982" alt="Plants vs. Zombies Java Edition — Main Menu" width="820"/>
 
 <br/><br/>
 
@@ -82,14 +82,75 @@
 
 ## 🗺️ Campaign Chapters
 
-| Chapter | Setting | Stages | Enemies |
-| :--- | :--- | :---: | :--- |
-| **Chapter 1** | **Front Yard** | Day 1-1 – 1-5 | Classic Zombies, Coneheads, Bucketheads |
-| **Chapter 2** | **Quarantine Zone** | Day 2-1 – 2-5 | The Infected, Relentless Clicker Swarms |
-| **Chapter 3** | **Beyond the Wall** | Day 3-1 – 3-5 | Winterfell Courtyard, White Walkers |
+<div align="center">
+  <img src="https://github.com/user-attachments/assets/c95971d2-b106-47ed-bf61-35d7cd10e3b0" alt="Campaign Chapter Select Screen" width="820" />
+  <br/>
+  <sub><b>Chapter Select</b> — Choose your world and track your progress across 15 handcrafted stages.</sub>
+</div>
+
+<br/>
+
+<div align="center">
+
+| Chapter | World | Stages | Enemies |
+| :---: | :--- | :---: | :--- |
+| **1** | 🌻 **Front Yard** | `Day 1-1` – `1-5` | Classic Zombies, Coneheads, Bucketheads |
+| **2** | ☣️ **Quarantine Zone** | `Day 2-1` – `2-5` | The Infected, Relentless Clicker Swarms |
+| **3** | ❄️ **Beyond the Wall** | `Day 3-1` – `3-5` | Winterfell Courtyard, White Walkers |
+
+</div>
+## 🗺️ Game Maps
+
+Explore three distinct worlds—from the classic suburban lawn to two custom crossover battlegrounds inspired by *The Last of Us* and *Game of Thrones*.
+
+<div align="center">
+
+### 🌻 Chapter 1 — Front Yard *(Original PvZ)*
+<img src="https://github.com/user-attachments/assets/e5a3c013-41ce-4a2e-88aa-c5126bfd218d" alt="Chapter 1 — Front Yard Map" width="820" />
+<br/>
+<sub><b>Classic Suburban Lawn</b> — The iconic daytime battlefield inspired by the original <i>Plants vs. Zombies</i>.</sub>
+
+<br/><br/>
+
+### ☣️ Chapter 2 — Quarantine Zone *(The Last of Us Reference)*
+<img src="https://github.com/user-attachments/assets/9e4b6da6-e60c-4e4e-98c4-ed27833c9b1a" alt="Chapter 2 — Quarantine Zone Map" width="820" />
+<br/>
+<sub><b>Overgrown Quarantine Zone</b> — A post-apocalyptic brick-walled outpost inspired by <i>The Last of Us</i>, overrun by The Infected and Clicker swarms.</sub>
+
+<br/><br/>
+
+### ❄️ Chapter 3 — Beyond the Wall *(Game of Thrones Reference)*
+<img src="https://github.com/user-attachments/assets/4c03634c-7d32-4e52-8935-9166bf5f852f" alt="Chapter 3 — Beyond the Wall Map" width="820" />
+<br/>
+<sub><b>Winterfell Courtyard</b> — A frozen northern stronghold inspired by <i>Game of Thrones</i>, defended against marching White Walkers.</sub>
+
+</div>
+
+## 🌱 Plant Selection
+
+<div align="center">
+<img src="https://github.com/user-attachments/assets/6a2eb2b0-5597-4213-9a89-404e2a5da634" alt="Plant Selection — Choose Your Seeds Screen" width="820" />  
+   <br/>
+  <sub><b>Choose Your Seeds</b> — Build your 6-plant loadout before each wave begins.</sub>
+</div>
+
+<br/>
+
+<div align="center">
+
+| Plant | Sun Cost | Role |
+| :--- | :---: | :--- |
+| **Sunflower** | `50` | Generates extra sun to fund your defense |
+| **Peashooter** | `100` | Reliable single-lane ranged attacker |
+| **Wall-nut** | `50` | Sturdy defensive barrier to stall zombies |
+| **Snow Pea** | `175` | Fires frozen peas that damage and slow enemies |
+| **Cherry Bomb** | `150` | Instant 3×3 area-of-effect explosion |
+
+</div>
 
 ---
-
+```[cite: 9]
+---
 ## 📸 Gameplay Preview
 
 <div align="center">
@@ -132,11 +193,25 @@
 
 ## 👥 Credits
 
-| Name | Role |
-| :--- | :--- |
-| **Omar Ameer** | Team Lead & Creative Design |
-| **Marwan Yasser** | Lead Developer |
+<div align="center">
+  <img src="https://github.com/user-attachments/assets/85ccd2d9-4019-4d51-93f5-4caecd82d5fc" alt="Plants vs. Zombies Java Edition — Credits Screen" width="820" />
+  <br/>
+  <sub><b>In-Game Credits</b> — Development team and tech stack showcase.</sub>
+</div>
 
+<br/>
+
+<div align="center">
+
+| Developer | Role | Focus |
+| :--- | :--- | :--- |
+| **Omar Ameer** | Team Lead & Creative Design | Creative direction, art styling & UI design |
+| **Marwan Yasser** | Lead Developer | Core architecture, gameplay engine & JavaFX |
+
+</div>
+
+---
+```[cite: 10]
 ---
 
 ## 📜 Disclaimer
